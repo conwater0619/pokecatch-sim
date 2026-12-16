@@ -1517,17 +1517,24 @@ function setup() {
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0">
         <select id="lvch" title="자이언트홀이 아닌 걸 고르면 자이언트홀도 같이 돌려서 옆에 비교해">${opts.map(([i, n], k) => `<option value="${i}" ${k === 0 ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <select id="lvmax"><option value="6">최대 6시간</option><option value="12" selected>12시간</option><option value="24">24시간</option></select>
-        <button id="lvload">관동 리그 팀 불러오기</button>
+        <button id="lvcur">지금 파티 불러오기</button> <button id="lvload">관동 리그 팀 불러오기</button>
         <label style="font-size:12px"><input type="checkbox" id="lvfeed" checked> 나온 경험치사탕도 Lv100 안 된 포켓몬한테 나눠 먹이기</label></div>
       <div id="lvslots">${[0, 1, 2, 3, 4, 5].map(i => `<input class="lvm" list="${dl}" placeholder="${i + 1}번 포켓몬" style="width:100%;box-sizing:border-box;margin:2px 0">`).join('')}</div>
       <div style="margin:6px 0"><button id="lvrun">계산</button> <span id="lvmsg" style="font-size:12px"></span></div>
       <div id="lvout" style="font-size:13px"></div>`;
     host.appendChild(w);
     const ins = () => qa('.lvm');
-    q('#lvload').onclick = () => {
-      const t = (S.eventTeams && S.eventTeams['league:kanto']) || S.team || [];
-      ins().forEach((inp, i) => { const m = own.find(x => x.uid === t[i]); inp.value = m ? label(m) : ''; });
+    const fillU = t => ins().forEach((inp, i) => { const m = own.find(x => x.uid === (t || [])[i]); inp.value = m ? label(m) : ''; });
+    q('#lvload').onclick = () => fillU((S.eventTeams && S.eventTeams['league:kanto']) || S.team);
+    // 지금 쓰는 파티(파티 구성 1번 등 켜져 있는 세트) — 이 브라우저의 최신 세이브에서 읽음
+    const curParty = () => {
+      let sv = S;
+      try { const raw = localStorage.getItem('gachamon-save-v1'); if (raw) { const j = JSON.parse(raw); if (j && j.mons) sv = j; } } catch (e) {}
+      const ts = sv.teamSets; const on = ts && Number.isInteger(ts.on) ? ts.on : 0;
+      return (ts && ts.list && ts.list[on] && ts.list[on].length ? ts.list[on] : sv.team) || [];
     };
+    q('#lvcur').onclick = () => fillU(curParty());
+    fillU(curParty());
     // 세이브 전체를 제자리에서 되돌리기 (다른 탭이 잡고 있는 객체 참조 유지)
     const snapAll = () => ({ s: JSON.stringify(S), mons: S.mons.slice(), mj: new Map(S.mons.map(m => [m, JSON.stringify(m)])) });
     const restoreAll = sn => {
