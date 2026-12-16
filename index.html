@@ -110,6 +110,7 @@ $('#load').onclick = async () => {
     src = src.replace(pj, 'function Jn(){return!0;');
       {const r1 = /(\w)\?!(\w+)\.eliteOpen\((\w+)\)\|\|!/; src = src.replace(r1, '$1?!');
        const r2 = /a\.LegendZones\.shut\((\w+)\.zone\.id\)\|\|/; src = src.replace(r2, '');}
+      {const rc = /function (\w+)\(\)\{const (\w+)=(\w+)\(\);return (\w+)\?\.day===\2\?\4:(\w+)\(\)\?/; src = src.replace(rc, 'function $1(){const $2=$3();if(window.__CT)return{day:$2,type:window.__CT};return $4?.day===$2?$4:$5()?');}
 
     // 게임에게 줄 가짜 저장소: 세이브만 돌려주고, 쓰기는 버림
     const fake = () => { const mem = {}; return {
@@ -547,6 +548,117 @@ function setup() {
       say(`✅ 조합 ${evals}개 확인 완료 (추천 3개)`);
       busy = false;
     };
+  })();
+  // ===== 사탕공장 · 포켓블록 보스 =====
+  (() => {
+    const CR = A.CandyRun, BB = A.BlocBoss;
+    if (!CR && !BB) return;
+    const TYK = { normal: '노말', fire: '불꽃', water: '물', grass: '풀', electric: '전기', ice: '얼음', fighting: '격투', poison: '독', ground: '땅', flying: '비행', psychic: '에스퍼', bug: '벌레', rock: '바위', ghost: '고스트', dragon: '드래곤', dark: '악', steel: '강철', fairy: '페어리' };
+    const FLV = { atk: '매운맛(공격)', def: '신맛(방어)', spa: '떫은맛(특공)', spd: '쓴맛(특방)', spe: '단맛(스피드)' };
+    const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
+    const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
+    let dayf = {}; try { dayf = JSON.parse(Storage.prototype.getItem.call(window.localStorage, 'pokecatch.dayfile') || '{}') || {}; } catch (e) {}
+    const clone = m => JSON.parse(BASE.get(m.uid) || JSON.stringify(m));
+    const pickMons = cls => { const v = qa(cls).map(x => x.value.trim()).filter(Boolean); const ms = v.map(x => byLabel.get(x)); return ms.some(m => !m) ? null : ms; };
+    const slotHtml = (cls, n) => Array.from({ length: n }, (_, i) => `<input class="${cls}" list="${DLID}" placeholder="${i + 1}번" style="width:100%;font-size:14px;margin:2px 0">`).join('');
+    const fill = (cls, uids) => qa(cls).forEach((x, i) => { const m = own.find(o => o.uid === uids[i]); x.value = m ? label(m) : ''; });
+
+    // --- 사탕공장 ---
+    if (CR) {
+      const types = (CR.TYPES && CR.TYPES.length ? CR.TYPES : Object.keys(TYK));
+      let starts = [1]; try { starts = CR.starts() || [1]; } catch (e) {}
+      const todayT = dayf.candy && dayf.candy.type;
+      const w = document.createElement('div');
+      w.style.cssText = 'margin-top:12px;padding:8px;background:#fff7e6;border-radius:8px';
+      w.innerHTML = `<b>사탕공장 시뮬</b>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
+          <select id="cdty">${types.map(t => `<option value="${t}" ${t === todayT ? 'selected' : ''}>${TYK[t] || t} 테마${t === todayT ? ` (${dayf.candy.day} 기준)` : ''}</option>`).join('')}</select>
+          <select id="cdst">${starts.map(s => `<option value="${s}">${s}층 시작</option>`).join('')}</select>
+          <select id="cdn"><option value="3">3번</option><option value="5" selected>5번</option><option value="10">10번</option></select>
+        </div>
+        ${slotHtml('cdm', 6)}
+        <div style="margin:6px 0"><button id="cdcur">지난번 사탕공장 팀</button> <button id="cdrun">시뮬 돌리기</button> <span id="cdmsg" style="font-size:12px"></span></div>
+        <div style="font-size:11px;color:#666">지금 랭크·레벨 그대로 · 결과는 도달 층 평균(최저~최고)</div><div id="cdout"></div>`;
+      host.appendChild(w);
+      q('#cdcur').onclick = () => fill('.cdm', (S.eventTeams && S.eventTeams.candy) || (S.candy && S.candy.last && S.candy.last.team) || []);
+      let busy = false;
+      q('#cdrun').onclick = async () => {
+        if (busy) return;
+        const mons = pickMons('.cdm');
+        if (!mons || !mons.length) { q('#cdmsg').textContent = '❌ 목록에서 골라줘'; return; }
+        busy = true; q('#cdmsg').textContent = '⏳ 계산 중…';
+        const type = q('#cdty').value, from = +q('#cdst').value, n = +q('#cdn').value;
+        const added = mons.filter(m => !S.mons.includes(m)); added.forEach(m => S.mons.push(m));
+        const keepET = S.eventTeams && S.eventTeams.candy, keepC = JSON.stringify(S.candy || {});
+        const fl = []; let err = '';
+        for (let r = 0; r < n; r++) {
+          mons.forEach(m => { const o = clone(m); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); });
+          window.__CT = type;
+          S.eventTeams = S.eventTeams || {}; S.eventTeams.candy = mons.map(m => m.uid);
+          S.candy = { ...JSON.parse(keepC), played: null, runs: 0, run: null };
+          st.tower = null; st.zone = null; st.league = null; st.battle = null;
+          let floor = 0;
+          try {
+            if (!A.Adventure.startTower(true, 'candy', from)) { err = '시작 실패 (게임 업데이트 확인 필요)'; break; }
+            for (let i = 0; i < 1500000; i++) {
+              let end = false;
+              for (const e of (A.Adventure.step() || [])) if (e.type === 'towerEnd') { floor = e.floor; end = true; }
+              if (end || !st.tower) break;
+            }
+          } catch (e) { err = String(e).slice(0, 60); break; }
+          fl.push(floor);
+          q('#cdmsg').textContent = `⏳ ${r + 1}/${n}번…`;
+          await new Promise(res => setTimeout(res, 0));
+        }
+        S.candy = JSON.parse(keepC); if (S.eventTeams) S.eventTeams.candy = keepET; st.tower = null; window.__CT = null;
+        added.forEach(m => { const j = S.mons.indexOf(m); if (j >= 0) S.mons.splice(j, 1); });
+        mons.forEach(m => { const o = clone(m); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); });
+        busy = false;
+        if (!fl.length) { q('#cdmsg').textContent = '❌ ' + err; return; }
+        q('#cdmsg').textContent = err ? '⚠ ' + err : '✅ 완료';
+        const avg = fl.reduce((a, b) => a + b, 0) / fl.length;
+        const d = document.createElement('div'); d.style.cssText = 'border-top:1px solid #f0dcb4;padding:6px 0';
+        d.innerHTML = `<b style="font-size:16px">${Math.round(avg)}층</b> <span style="color:#666;font-size:12px">(${Math.min(...fl)}~${Math.max(...fl)}) · ${TYK[type] || type} · ${from}층 시작</span><br><span style="font-size:13px">${mons.map(m => { const o = clone(m); return `${nm(o.id)}${o.shiny ? '★' : ''} R${o.rank || 0}`; }).join(' · ')}</span>`;
+        q('#cdout').prepend(d);
+      };
+    }
+
+    // --- 포켓블록 보스 ---
+    if (BB && BB.plan) {
+      const BC = Object.values(A.CONFIG).find(v => v && Array.isArray(v.BOSSES) && v.STEPS) || {};
+      const bosses = BC.BOSSES || [143, 217, 463, 631, 317, 89, 518, 321, 71, 450, 306, 604, 473, 297, 214, 279];
+      const tb = dayf.bloc || {};
+      const w = document.createElement('div');
+      w.style.cssText = 'margin-top:12px;padding:8px;background:#fbeff6;border-radius:8px';
+      w.innerHTML = `<b>포켓블록 보스 시뮬</b>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
+          <select id="blb">${bosses.map(b => `<option value="${b}" ${+b === +tb.boss ? 'selected' : ''}>${nm(b)}${+b === +tb.boss ? ` (${tb.day} 보스)` : ''}</option>`).join('')}</select>
+          <select id="blt">${Object.keys(FLV).map(k => `<option value="${k}" ${k === tb.taste ? 'selected' : ''}>${FLV[k]}</option>`).join('')}</select>
+          <select id="bld"><option value="wd">평일</option><option value="we">주말</option></select>
+        </div>
+        ${slotHtml('blm', 10)}
+        <div style="margin:6px 0"><button id="blcur">지난번 블록보스 팀</button> <button id="blrun">시뮬 돌리기</button> <span id="blmsg" style="font-size:12px"></span></div>
+        <div style="font-size:11px;color:#666">지금 랭크·레벨·맛 그대로 · 순서대로 출전(앞 3마리 생존 보너스) · 날짜 10개로 평균</div><div id="blout"></div>`;
+      host.appendChild(w);
+      q('#blcur').onclick = () => fill('.blm', (S.eventTeams && S.eventTeams[BB.TEAM_KEY || 'bloc']) || (S.bloc && S.bloc.last && S.bloc.last.team) || []);
+      const dates = we => { const out = []; const d = new Date(2027, 0, 4); while (out.length < 10) { const w2 = d.getDay(); if ((w2 === 0 || w2 === 6) === we) out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); d.setDate(d.getDate() + 1); } return out; };
+      q('#blrun').onclick = async () => {
+        const mons = pickMons('.blm');
+        if (!mons || !mons.length) { q('#blmsg').textContent = '❌ 목록에서 골라줘'; return; }
+        const boss = +q('#blb').value, taste = q('#blt').value, we = q('#bld').value === 'we';
+        q('#blmsg').textContent = '⏳ 계산 중…';
+        await new Promise(res => setTimeout(res, 0));
+        const res = [];
+        for (const day of dates(we)) {
+          try { const r = BB.plan(mons.map(clone), { day, boss, taste }); res.push(r); } catch (e) { q('#blmsg').textContent = '❌ ' + String(e).slice(0, 60); return; }
+        }
+        const avg = f => res.reduce((a, r) => a + (+r[f] || 0), 0) / res.length;
+        q('#blmsg').textContent = '✅ 완료';
+        const d = document.createElement('div'); d.style.cssText = 'border-top:1px solid #ecc8dc;padding:6px 0';
+        d.innerHTML = `<b style="font-size:16px">${avg('step').toFixed(1)}단계</b> <span style="color:#666;font-size:12px">(${Math.min(...res.map(r => r.step))}~${Math.max(...res.map(r => r.step))}) · 블록 ${avg('got').toFixed(1)}개 · 무지개 ${avg('rb').toFixed(1)}개 · ${nm(boss)} · ${FLV[taste]} · ${we ? '주말' : '평일'}</span><br><span style="font-size:13px">${mons.map(m => { const o = clone(m); return `${nm(o.id)}${o.shiny ? '★' : ''} R${o.rank || 0}`; }).join(' · ')}</span>`;
+        q('#blout').prepend(d);
+      };
+    }
   })();
 
   let busy = false;
