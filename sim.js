@@ -36,10 +36,10 @@
       window.LANG_PICK = { pref: 'ko', lang: kosrc ? 'ko' : 'fr', LANGS: ['fr', 'ko'] };
       if (kosrc) { try { (0, eval)(kosrc); } catch (e) {} }
       const n0 = src.indexOf('a.TabLock=function(){');
-      const pj = 'function Jn(){if(Sr||So||o.inSandbox())return!0;';
+      const pjm = src.match(/function (\w+)\(\)\{if\([^)]{0,40}inSandbox\(\)\)return!0;/); const pj = pjm ? pjm[0] : '@@none@@';
       if (n0 < 0 || !src.includes(pj)) throw new Error('게임 코드 구조가 바뀜');
       src = src.slice(0, n0) + 'window.__A=a;' + src.slice(n0);
-      src = src.replace(pj, 'function Jn(){return!0;');
+      src = src.replace(pj, 'function ' + pjm[1] + '(){return!0;');
       {const r1 = /(\w)\?!(\w+)\.eliteOpen\((\w+)\)\|\|!/; src = src.replace(r1, '$1?!');
        const r2 = /a\.LegendZones\.shut\((\w+)\.zone\.id\)\|\|/; src = src.replace(r2, '');}
       {const rc = /function (\w+)\(\)\{const (\w+)=(\w+)\(\);return (\w+)\?\.day===\2\?\4:(\w+)\(\)\?/; src = src.replace(rc, 'function $1(){const $2=$3();if(window.__CT)return{day:$2,type:window.__CT};return $4?.day===$2?$4:$5()?');}
