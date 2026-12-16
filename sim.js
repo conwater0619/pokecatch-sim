@@ -316,18 +316,7 @@
         const finals = [];
         for (const r of uniq) { if (window.__pcStop) { finals.push(r); continue; } say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); finals.push(await evalTeam(r.team, Math.max(30, Q * 4))); }
         finals.sort(cmp);
-        // 5) 1위 팀 출전 순서 최적화 (1번 칸이 선봉)
-        if (finals.length && finals[0].team.length > 1 && !window.__pcStop) {
-          let bt = finals[0].team.slice();
-          let br = await evalTeam(bt, Q * 2, true);
-          const tryT = async t2 => { if (window.__pcStop) return; const r = await evalTeam(t2, Q * 2, true, br.sc); if (!r.cut && r.sc > br.sc + 1e-9) { bt = t2; br = r; } say(`🔀 출전 순서 맞추는 중… (${evals})`); };
-          for (let i = 1; i < bt.length; i++) { const t2 = bt.slice(); [t2[0], t2[i]] = [t2[i], t2[0]]; await tryT(t2); }
-          for (let i = 1; i < bt.length; i++) for (let j = i + 1; j < bt.length; j++) { const t2 = bt.slice(); [t2[i], t2[j]] = [t2[j], t2[i]]; await tryT(t2); }
-          const fin = await evalTeam(bt, Math.max(30, Q * 4), true);
-          const before = finals[0];
-          fin.ordered = true; fin.moved = bt.some((m, i) => m !== before.team[i]);
-          finals[0] = fin;
-        }
+        // (출전 순서는 게임이 알아서 정해서 결과에 영향 없음: 레이드는 6마리가 한꺼번에 나오고, 리그는 게임이 상대에 맞춰 내보냄)
         // 6) 최소 투자: 비싼 투자부터 하나씩 빼보고, 승률이 목표 이상이면 안 해도 되는 걸로
         const minInvOf = async res0 => {
           const team = res0.team, full = res0.w / res0.n;
