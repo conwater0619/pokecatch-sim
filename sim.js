@@ -1425,24 +1425,131 @@
     };
   })();
 
+  // ===== 렙업 계산기 (게임의 '자리 비운 동안' 계산으로 시간 단위 시뮬) =====
+  (() => {
+    const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
+    const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
+    const Ad = A.Adventure; if (!Ad.simulate || !Ad.setChapter) return;
+    const CH = (A.STORY && A.STORY.CHAPTERS) || [];
+    const tt = x => { try { return A.I18n.t(x); } catch (e) { return x; } };
+    const REGN = ['관동', '성도', '호연', '신오', '하나', '칼로스'];
+    const champ = CH.map((c, i) => [i, tt(c.name)]).filter(([i, n]) => /리그 챔피언|^챔피언$/.test(n));
+    const opts = [];
+    champ.forEach(([i], k) => opts.push([i, `${REGN[k] || ''} 리그 챔피언 (${i + 1}챕터)`]));
+    const gh = CH.findIndex(c => /자이언트홀/.test(tt(c.name)));
+    if (gh >= 0) opts.push([gh, `자이언트홀 (${gh + 1}챕터)`]);
+    const dl = q('#pcdl') ? 'pcdl' : 'mons';
+    const XPC = { 'exp-candy-s': 810, 'exp-candy-m': 12150, 'exp-candy-big': 810000, 'exp-candy-xl': 202500 };
+    const w = document.createElement('div');
+    w.id = 'secLV'; w.style.cssText = 'margin-top:12px;padding:8px;background:#f5f3ff;border-radius:8px';
+    w.innerHTML = `<b>렙업 계산기: 몇 시간이면 Lv100?</b>
+      <div style="font-size:12px;color:#555;margin:4px 0">게임의 '자리 비운 동안' 계산을 그대로 써서 30분씩 돌려봐. 경험치는 나눠 먹지 않고 Lv100 안 된 포켓몬 한 마리마다 따로 다 들어가. 4배속으로 켜놓고 돌릴 때와 속도가 조금 다를 수 있어.</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0">
+        <select id="lvch">${opts.map(([i, n], k) => `<option value="${i}" ${k === 0 ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        <select id="lvmax"><option value="6">최대 6시간</option><option value="12" selected>12시간</option><option value="24">24시간</option></select>
+        <button id="lvload">관동 리그 팀 불러오기</button></div>
+      <div id="lvslots">${[0, 1, 2, 3, 4, 5].map(i => `<input class="lvm" list="${dl}" placeholder="${i + 1}번 포켓몬" style="width:100%;box-sizing:border-box;margin:2px 0">`).join('')}</div>
+      <div style="margin:6px 0"><button id="lvrun">계산</button> <span id="lvmsg" style="font-size:12px"></span></div>
+      <div id="lvout" style="font-size:13px"></div>`;
+    host.appendChild(w);
+    const ins = () => qa('.lvm');
+    q('#lvload').onclick = () => {
+      const t = (S.eventTeams && S.eventTeams['league:kanto']) || S.team || [];
+      ins().forEach((inp, i) => { const m = own.find(x => x.uid === t[i]); inp.value = m ? label(m) : ''; });
+    };
+    // 세이브 전체를 제자리에서 되돌리기 (다른 탭이 잡고 있는 객체 참조 유지)
+    const snapAll = () => ({ s: JSON.stringify(S), mons: S.mons.slice(), mj: new Map(S.mons.map(m => [m, JSON.stringify(m)])) });
+    const restoreAll = sn => {
+      const o = JSON.parse(sn.s);
+      for (const k of Object.keys(S)) if (!(k in o)) delete S[k];
+      for (const [k, v] of Object.entries(o)) {
+        if (k === 'mons') continue;
+        const cur = S[k];
+        if (cur && typeof cur === 'object' && !Array.isArray(cur) && v && typeof v === 'object' && !Array.isArray(v)) { for (const kk of Object.keys(cur)) delete cur[kk]; Object.assign(cur, v); }
+        else if (Array.isArray(cur) && Array.isArray(v)) { cur.length = 0; cur.push(...v); }
+        else S[k] = v;
+      }
+      S.mons.length = 0; S.mons.push(...sn.mons);
+      for (const [m, j] of sn.mj) { const x = JSON.parse(j); for (const kk of Object.keys(m)) delete m[kk]; Object.assign(m, x); }
+    };
+    const cum = m => { let x = m.xp || 0; for (let l = 1; l < m.level; l++) x += G.xpForNext(l, m) || 0; return x; };
+    const hm = h => { const mm = Math.round(h * 60); return mm < 60 ? `${mm}분` : `${Math.floor(mm / 60)}시간${mm % 60 ? ` ${mm % 60}분` : ''}`; };
+    let busy = false;
+    q('#lvrun').onclick = async () => {
+      if (busy) return;
+      const mons = ins().map(i => byLabel.get(i.value.trim())).filter(Boolean);
+      const bad = ins().filter(i => i.value.trim() && !byLabel.get(i.value.trim()));
+      if (!mons.length || bad.length) { q('#lvmsg').textContent = '❌ 목록에서 골라줘'; return; }
+      busy = true; window.__pcStop = false;
+      const ch = +q('#lvch').value, MAXH = +q('#lvmax').value, STEP = 0.5;
+      const say = t => { q('#lvmsg').textContent = t; };
+      const sn = snapAll();
+      const teamJ = mons.map(m => [m, JSON.stringify(m)]);
+      const pristine = new Map(mons.map(m => [m, BASE.get(m.uid) || JSON.stringify(m)]));
+      const dn = Date.now;
+      const res = mons.map(m => { const o = JSON.parse(pristine.get(m)); return { m, o, start: o.level, at100: o.level >= 100 ? 0 : null, lvAt: [] }; });
+      let battles = 0, defeats = 0, money = 0, candy = 0, starf = 0, hours = 0, err = '';
+      try {
+        // 원래 상태(BASE)에서 시작
+        mons.forEach(m => { const o = JSON.parse(pristine.get(m)); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); });
+        mons.forEach(m => { if (!S.mons.includes(m)) S.mons.push(m); });
+        const uids = mons.map(m => m.uid);
+        st.zone = null; st.battle = null; st.league = null; st.tower = null; st.event = null;
+        S.road = null; S.team = uids.slice();
+        if (!Ad.setChapter(ch)) { err = '그 챕터로 못 갔어 (아직 안 열렸을 수도)'; }
+        S.road = null; S.team = uids.slice();
+        while (!err && hours < MAXH - 1e-9) {
+          if (window.__pcStop) break;
+          window.__pcShift = (window.__pcShift || 0) + STEP * 3600e3;
+          const sh = window.__pcShift; Date.now = () => dn() + sh;
+          let sum; try { sum = Ad.simulate(STEP * 3600e3); } finally { Date.now = dn; }
+          hours += STEP;
+          if (!sum || !sum.steps) { err = '시뮬이 안 돌았어'; break; }
+          battles += sum.battles || 0; defeats += sum.defeats || 0; money += sum.money || 0;
+          for (const [k, n] of (sum.itemList || [])) { candy += (XPC[k] || 0) * n; if (k === 'starf-berry') starf += n; }
+          res.forEach(r => { const m = S.mons.find(x => x.uid === r.m.uid) || r.m; r.lv = m.level; r.lvAt.push(m.level); if (r.at100 == null && m.level >= 100) r.at100 = hours; });
+          say(`⏳ ${hm(hours)} 지남… ${res.filter(r => r.o.level < 100).map(r => `${nm(r.o.id)} Lv${r.lv}`).join(', ')}`);
+          await new Promise(r2 => setTimeout(r2, 0));
+          if (res.every(r => r.at100 != null)) break;
+        }
+      } catch (e) { err = String(e).slice(0, 80); }
+      finally {
+        Date.now = dn;
+        restoreAll(sn);
+        for (const [m, j] of teamJ) { const x = JSON.parse(j); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, x); }
+        st.zone = null; st.battle = null; st.league = null; st.tower = null; st.event = null;
+        busy = false;
+      }
+      if (err && !hours) { say('❌ ' + err); return; }
+      say(window.__pcStop ? `⏹ ${hm(hours)}까지 계산하고 멈춤` : '✅ 완료');
+      const wr = battles ? (1 - defeats / battles) : 0;
+      const perH = h => h ? `시간당 돈 ${Math.round(money / h / 1e4)}만${candy ? ` · 사탕 ${Math.round(candy / h / 1e5) / 10}백만 경험치어치` : ''}${starf ? ` · 스타열매 ${(starf / h).toFixed(1)}개` : ''}` : '';
+      q('#lvout').innerHTML = `<div style="margin:4px 0"><b>${opts.find(o => o[0] === ch)?.[1] || ch + '챕터'}</b> · ${hm(hours)} 계산 · 전투 ${battles}번 중 패배 <b style="color:${defeats ? '#dc2626' : '#16a34a'}">${defeats}번</b> (승률 ${(wr * 100).toFixed(1)}%)</div>
+        <div style="font-size:12px;color:#555">${perH(hours)}</div>
+        <table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:13px"><tr style="color:#666;font-size:12px"><td>포켓몬</td><td>지금</td><td>Lv100까지</td><td>1시간 뒤</td></tr>
+        ${res.map(r => `<tr style="border-top:1px solid #e4defa"><td>${nm(r.o.id)}${r.o.shiny ? '★' : ''}</td><td>Lv${r.start}</td><td><b>${r.start >= 100 ? '이미 100' : r.at100 != null ? '약 ' + hm(r.at100) : `${hm(hours)} 넘게 (그때 Lv${r.lv})`}</b></td><td>${r.start >= 100 ? '-' : 'Lv' + (r.lvAt[1] ?? r.lvAt[0] ?? r.start)}</td></tr>`).join('')}</table>
+        <div style="font-size:11px;color:#666;margin-top:4px">30분 단위로 계산해서 시간은 ±30분 오차가 있어 · 패배가 많으면 강한 포켓몬을 더 넣어줘 · 레벨이 오르면서 진화하는 포켓몬은 진화한 모습으로 계속 계산돼.</div>`;
+    };
+  })();
+
   // ===== 탭 UI =====
   (() => {
     const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
     if (!host || host.querySelector('.pctabs')) return;
-    const secs = [['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트'], ['secSL', '🎰 슬롯'], ['secTW', '🗼 타워']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
+    const secs = [['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트'], ['secSL', '🎰 슬롯'], ['secTW', '🗼 타워'], ['secLV', '📈 렙업']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
     const keep = new Set(ROOT === document ? [] : [...host.children].slice(0, 3));
     const el = document.createElement('div'); el.id = 'secEL';
-    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW)$/.test(c.id)).forEach(c => el.appendChild(c));
+    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV)$/.test(c.id)).forEach(c => el.appendChild(c));
     const bar = document.createElement('div'); bar.className = 'pctabs';
     bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:1 1 30%;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button>`;
-    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW');
+    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV');
     host.insertBefore(bar, first); host.insertBefore(el, first);
     const style = document.createElement('style');
     style.textContent = `
       .pctabs{display:flex;flex-wrap:wrap;gap:4px;position:sticky;top:${ROOT === document ? 0 : -12}px;background:#fff;padding:6px 0;margin:6px 0;z-index:5}
       .pctabs button{flex:1 1 30%;min-width:0;border:1px solid #c9d2f5;background:#f3f5ff;border-radius:8px;padding:8px 2px;font-weight:700;cursor:pointer;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .pctabs button.on{background:#4a6cf7;color:#fff;border-color:#4a6cf7}
-      #secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW{margin-top:4px!important}
+      #secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV{margin-top:4px!important}
       #pcsim button,#stepSim button{border-radius:8px;border:1px solid #ccd3e6;background:#fff;padding:5px 10px;cursor:pointer;min-height:34px;font-size:13px}
       #pcsim select,#pcsim input:not([type=checkbox]){border:1px solid #ccd3e6;border-radius:6px;padding:4px 6px;min-height:34px;font-size:13px;background:#fff}
       #pcsim #pcrun,#run,#pcrec,#ugrec,#cdrec,#blrec{background:#4a6cf7!important;color:#fff!important;border:0!important;font-weight:700}
