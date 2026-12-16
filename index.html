@@ -405,6 +405,135 @@ function setup() {
     };
   };
   recUI();
+  const DLID = 'mons';
+  // ===== 지하 탐사 =====
+  (() => {
+    const U = A.Underground, C = A.CONFIG.UNDERGROUND || {};
+    if (!U || !U.simulate) return;
+    const THEMES = C.THEMES || [];
+    const TK = { flooded: '침수', volcanic: '화산', crystal: '수정', dark: '어둠', ancient: '고대', galleries: '갱도' };
+    const TY = { normal: '노말', fire: '불꽃', water: '물', grass: '풀', electric: '전기', ice: '얼음', fighting: '격투', poison: '독', ground: '땅', flying: '비행', psychic: '에스퍼', bug: '벌레', rock: '바위', ghost: '고스트', dragon: '드래곤', dark: '악', steel: '강철', fairy: '페어리' };
+    const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
+    let starts = [1]; try { starts = U.starts() || [1]; } catch (e) {}
+    const slotTh = []; for (let i = 0; i < 4; i++) { try { const t = U.theme(i); if (t) slotTh.push(t.key); } catch (e) {} }
+    const thOpts = [
+      ...slotTh.map((k, i) => [k, `${i + 1}번 칸 오늘 테마: ${TK[k] || k}`]),
+      ...THEMES.map(t => [t.key, `${TK[t.key] || t.key} (${t.types.map(x => TY[x] || x).join('·')})`]),
+    ];
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'margin-top:12px;padding:8px;background:#effaf1;border-radius:8px';
+    wrap.innerHTML = `<b>지하 탐사 시뮬</b>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
+        <select id="ugth">${thOpts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
+        <select id="ugst">${starts.map(s => `<option value="${s}">${s}층 시작</option>`).join('')}</select>
+        <select id="ugn"><option value="3">3번</option><option value="5" selected>5번</option><option value="10">10번</option></select>
+      </div>
+      ${[0, 1, 2].map(i => `<div style="display:flex;gap:4px;margin:4px 0"><input class="ugm" list="${DLID}" placeholder="${i + 1}번" style="flex:1;font-size:14px;min-width:0"><label title="추천할 때 고정" style="font-size:12px"><input type="checkbox" class="ugpin">📌</label></div>`).join('')}
+      <label style="font-size:12px"><input type="checkbox" id="ugskip" checked> 오늘 이미 지하 간 포켓몬은 추천에서 빼기</label>
+      <div style="margin:6px 0"><button id="ugrun">시뮬 돌리기</button> <button id="ugrec">추천 찾기</button> <span id="ugmsg" style="font-size:12px"></span></div>
+      <div style="font-size:11px;color:#666">지금 랭크·레벨 그대로 계산 · 결과는 도달 층 평균(최저~최고)</div>
+      <div id="ugout"></div>`;
+    (ROOT === document ? document.getElementById('stepSim') : ROOT).appendChild(wrap);
+    const clone = m => JSON.parse(BASE.get(m.uid) || JSON.stringify(m));
+    const isMega = id => !!(G.DEX[id] || {}).mega;
+    const usedToday = () => { try { const u = S.under || {}; const day = U.dayKey ? U.dayKey() : u.day; return u.day === day ? (u.used || {}) : {}; } catch (e) { return {}; } };
+    const runMany = async (mons, key, start, n) => {
+      const th = U.themeOf(key), fl = [];
+      for (let i = 0; i < n; i++) {
+        let r = null; try { r = await U.simulate(mons.map(clone), th, start, null); } catch (e) {}
+        fl.push(r && r.floors ? r.floors : 0);
+        await new Promise(res => setTimeout(res, 0));
+      }
+      const avg = fl.reduce((a, b) => a + b, 0) / fl.length;
+      return { avg, min: Math.min(...fl), max: Math.max(...fl), fl };
+    };
+    const show = (mons, r, key, start) => {
+      const div = document.createElement('div');
+      div.style.cssText = 'border-top:1px solid #cde5d2;padding:6px 0';
+      const names = mons.map(m => { const o = clone(m); return `${nm(o.id)}${o.shiny ? '★' : ''} R${o.rank || 0}`; }).join(' · ');
+      div.innerHTML = `<b style="font-size:16px">${Math.round(r.avg)}층</b> <span style="color:#666;font-size:12px">(${r.min}~${r.max}) · ${TK[key] || key} · ${start}층 시작</span><br><span style="font-size:13px">${names}</span>`;
+      return div;
+    };
+    let busy = false;
+    q('#ugrun').onclick = async () => {
+      if (busy) return;
+      const ins = qa('.ugm').map(x => x.value.trim()).filter(Boolean);
+      const mons = ins.map(v => byLabel.get(v));
+      if (!mons.length || mons.some(m => !m)) { q('#ugmsg').textContent = '❌ 목록에서 골라줘'; return; }
+      busy = true; q('#ugmsg').textContent = '⏳ 계산 중…';
+      const key = q('#ugth').value, start = +q('#ugst').value, n = +q('#ugn').value;
+      const r = await runMany(mons, key, start, n);
+      q('#ugout').prepend(show(mons, r, key, start));
+      q('#ugmsg').textContent = '✅ 완료'; busy = false;
+    };
+    q('#ugrec').onclick = async () => {
+      if (busy) return;
+      busy = true;
+      const key = q('#ugth').value, start = +q('#ugst').value;
+      const th = U.themeOf(key);
+      const say = t => { q('#ugmsg').textContent = t; };
+      say('⏳ 후보 고르는 중…');
+      const fixed = qa('.ugm').map((x, i) => qa('.ugpin')[i].checked ? byLabel.get(x.value.trim()) : null).filter(Boolean);
+      const skip = q('#ugskip').checked ? usedToday() : {};
+      // 테마 타입 대표 포켓몬 상대로 게임 자체 화력 점수 계산
+      const reps = [];
+      for (const ty of th.types || []) {
+        const c = Object.values(G.DEX).filter(d => d && d.types && d.types[0] === ty && !d.legendary && !d.mythical && !d.mega && d.stats)
+          .sort((a, b) => Object.values(b.stats).reduce((x, y) => x + y, 0) - Object.values(a.stats).reduce((x, y) => x + y, 0)).slice(0, 2);
+        reps.push(...c.map(d => d.id));
+      }
+      const best = new Map();
+      for (const m of own) {
+        if (skip[m.uid]) continue;
+        const o = clone(m), k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level;
+        const cur = best.get(o.id); if (!cur || k > cur.k) best.set(o.id, { m, k });
+      }
+      const scored = [];
+      for (const { m } of best.values()) {
+        let v = 0; for (const id of reps) { try { v += A.Adventure.counterValue(clone(m), { id, level: 100, boss: false }) || 0; } catch (e) {} }
+        scored.push({ m, v });
+      }
+      scored.sort((a, b) => b.v - a.v);
+      const pool = [...fixed];
+      for (const x of scored) { if (pool.length >= 12 + fixed.length) break; if (!pool.includes(x.m)) pool.push(x.m); }
+      const ok = t => t.filter(m => isMega(m.id)).length <= 1;
+      const cache = new Map(); let evals = 0;
+      const key2 = t => t.map(m => m.uid).sort().join(',');
+      const ev = async (t, n) => { const k = key2(t) + '|' + n; if (cache.has(k)) return cache.get(k); const r = await runMany(t, key, start, n); const res = { t: t.slice(), ...r, n }; cache.set(k, res); evals++; return res; };
+      let team = fixed.slice(0, 3);
+      for (const x of scored) { if (team.length >= 3) break; if (pool.includes(x.m) && !team.includes(x.m) && ok([...team, x.m])) team.push(x.m); }
+      let cur = await ev(team, 2);
+      for (let pass = 0; pass < 2; pass++) {
+        let imp = false;
+        for (let i = 0; i < team.length; i++) {
+          if (fixed.includes(team[i])) continue;
+          for (const c of pool) {
+            if (team.includes(c)) continue;
+            const t2 = team.slice(); t2[i] = c; if (!ok(t2)) continue;
+            const r = await ev(t2, 2);
+            if (r.avg > cur.avg) { team = t2; cur = r; imp = true; }
+            say(`🔍 조합 ${evals}개 확인… 지금 최고 평균 ${Math.round(cur.avg)}층`);
+          }
+        }
+        if (!imp) break;
+      }
+      const tops = [...cache.values()].filter(r => r.n === 2).sort((a, b) => b.avg - a.avg);
+      const uniq = [], seen = new Set();
+      for (const r of tops) { const k = key2(r.t); if (seen.has(k)) continue; seen.add(k); uniq.push(r); if (uniq.length >= 3) break; }
+      const finals = [];
+      for (const r of uniq) { say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); finals.push(await ev(r.t, 5)); }
+      finals.sort((a, b) => b.avg - a.avg);
+      const out = q('#ugout');
+      finals.slice().reverse().forEach((r, ri) => {
+        const d = show(r.t, r, key, start);
+        const b = document.createElement('button'); b.textContent = '이 팀 넣기';
+        b.onclick = () => { qa('.ugm').forEach((x, i) => { x.value = r.t[i] ? label(r.t[i]) : ''; qa('.ugpin')[i].checked = false; }); };
+        d.appendChild(b); out.prepend(d);
+      });
+      say(`✅ 조합 ${evals}개 확인 완료 (추천 3개)`);
+      busy = false;
+    };
+  })();
 
   let busy = false;
   $('#run').onclick = async () => {
