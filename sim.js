@@ -626,7 +626,7 @@
             for (const st0 of starts) {
               if (window.__pcStop) break;
               say(`💰 ${i + 1}번 칸 ${TK[key] || key} · ${st0}층 시작 보상 계산…`);
-              per.push({ start: st0, ...(await runLoot(team, key, st0, 3)) });
+              per.push({ start: st0, ...(await runLoot(team, key, st0, PN >= 11 ? 5 : 3)) });
             }
             const okStarts = per.filter(p => p.floors > p.start + 10);
             const bestG = okStarts.slice().sort((a, b) => (b.gv - a.gv) || (b.money - a.money))[0] || per[0];
@@ -641,7 +641,7 @@
           <span style="font-size:13px">${p.team.map(m => { const o = clone(m); return `${nm(o.id)}${o.shiny ? '★' : ''} R${o.rank || 0}`; }).join(' · ')}</span>
           <table style="width:100%;font-size:11px;border-collapse:collapse;margin-top:3px"><tr style="color:#666"><td>시작</td><td>도달</td><td>원석 (평균 개수)</td><td>돈</td></tr>
           ${p.per.map(x => `<tr style="${x === p.bestG ? 'background:#e9fbe9;font-weight:700' : ''}"><td>${x.start}층</td><td>${Math.round(x.floors)}</td><td>${geoTxt(x.geo)}</td><td>${Math.round(x.money / 1e4)}만${x === p.bestM ? ' 💰' : ''}</td></tr>`).join('')}</table></div>`).join('')
-          + `<div style="font-size:11px;color:#666;margin-top:4px">초록 줄 = 원석 가치(아래 등급 3개 = 위 등급 1개로 환산)가 제일 큰 시작층 · 💰 = 돈이 제일 많은 시작층 · 시작층마다 3번씩만 돌려서 원석 개수는 운 차이가 커 · 시작층은 그 층 기록이 있어야 고를 수 있어</div>`;
+          + `<div style="font-size:11px;color:#666;margin-top:4px">초록 줄 = 원석 가치(아래 등급 3개 = 위 등급 1개로 환산)가 제일 큰 시작층 · 💰 = 돈이 제일 많은 시작층 · 시작층마다 3~5번씩만 돌려서 원석 개수는 운 차이가 커 (특히 슈프림 원석 하나에 순위가 바뀔 수 있어) · 시작층은 그 층 기록이 있어야 고를 수 있어</div>`;
         qa('.ug4use').forEach(b => b.onclick = () => {
           const p = plans[+b.dataset.i];
           qa('.ugm').forEach((x, k) => { x.value = p.team[k] ? label(p.team[k]) : ''; qa('.ugpin')[k].checked = false; });
