@@ -219,10 +219,12 @@
       for (const k of Object.keys(m)) delete m[k];
       Object.assign(m, o);
       if (rankMode !== 'tier') return;  // 지금 상태 그대로
-      if ((m.rank || 0) < tier) m.rank = tier;
-      if (!m.taste) { const s = G.statsOf(m); m.taste = s.atk >= s.spa ? TASTE.phys : TASTE.spec; }
-      if (m.level < 100) m.level = 100;
+      const ov = MINOV && MINOV.get(m.uid) || {};
+      if (ov.rank !== false && (m.rank || 0) < tier) m.rank = tier;
+      if (ov.taste !== false && !m.taste) { const s = G.statsOf(m); m.taste = s.atk >= s.spa ? TASTE.phys : TASTE.spec; }
+      if (ov.level !== false && m.level < 100) m.level = 100;
     };
+    let MINOV = null;  // 최소 투자 계산용: uid → {rank,taste,level} 중 false면 그 투자는 안 한 걸로
     const unprep = m => { const o = JSON.parse(BASE.get(m.uid)); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); };
     const fight = (B, tier) => runBattle(B, tier);
     const ok = team => team.filter(m => isLeg(m.id)).length <= 1 && team.filter(m => isMega(m.id)).length <= 1;
@@ -318,7 +320,41 @@
           fin.ordered = true; fin.moved = bt.some((m, i) => m !== before.team[i]);
           finals[0] = fin;
         }
-        return { finals, evals };
+        // 6) 최소 투자: 비싼 투자부터 하나씩 빼보고, 승률이 버티면 안 해도 되는 걸로
+        let minInv = null;
+        if (rankMode === 'tier' && finals.length && !window.__pcStop) {
+          const team = finals[0].team, full = finals[0].w / finals[0].n;
+          const target = full >= 0.9 ? 0.9 : Math.max(0, full - 0.05);
+          const ups = [];
+          team.forEach(m => {
+            const o = JSON.parse(BASE.get(m.uid));
+            if ((o.rank || 0) < tier) { let g = 0; for (let r = (o.rank || 0) + 1; r <= tier; r++) g += r; ups.push({ m, o, k: 'rank', w: 100 + g, g }); }
+            if (o.level < 100) ups.push({ m, o, k: 'level', w: 10 + (100 - o.level) / 10 });
+            if (!o.taste) ups.push({ m, o, k: 'taste', w: 1 });
+          });
+          ups.sort((a, b) => b.w - a.w);
+          const N2 = Math.max(20, Q * 2);
+          const tryRate = async (n, early) => {
+            MINOV = new Map(); for (const u of ups) if (u.off) { const x = MINOV.get(u.m.uid) || {}; x[u.k] = false; MINOV.set(u.m.uid, x); }
+            S.team = team.map(m => m.uid); let w = 0, d = 0;
+            for (let b = 0; b < n; b++) {
+              G.healTeam(); team.forEach(m => prep(m, tier, rankMode)); const r = fight(BOSS, tier); d++; if (r === 1) w++;
+              if (early && (d - w) > n * (1 - target) + 1e-9) break;
+              if (b % 3 === 2) await new Promise(r2 => setTimeout(r2, 0));
+            }
+            team.forEach(unprep); MINOV = null; return w / n;
+          };
+          for (let i = 0; i < ups.length; i++) {
+            if (window.__pcStop) break;
+            ups[i].off = true;
+            say(`💰 최소 투자 찾는 중… (${i + 1}/${ups.length})`);
+            const r = await tryRate(N2, true);
+            if (r < target) ups[i].off = false;
+          }
+          const rate = await tryRate(Math.max(30, Q * 4), false);
+          minInv = { ups, rate, full, target };
+        }
+        return { finals, evals, minInv };
       } finally {
         S.team = origTeam; st.zone = null; st.battle = null;
         pool.forEach(unprep);
@@ -352,6 +388,16 @@
         const pct = Math.round(r.w / r.n * 100);
         return `<div style="border-top:1px solid #ddd;padding:6px 0"><b style="font-size:16px;color:${pct >= 80 ? '#16a34a' : pct >= 40 ? '#d97706' : '#dc2626'}">${pct}%</b> <span style="color:#666;font-size:12px">(${r.w}/${r.n})</span> <button data-i="${i}" class="pcuse">이 팀 넣기</button>${r.ordered ? ` <span style="font-size:11px;color:#4a6cf7">${r.moved ? '🔀 출전 순서 바꿈' : '🔀 순서 확인: 이 순서가 최선'}</span>` : ''}<br><span style="font-size:13px">${names}</span></div>`;
       }).join('');
+      if (res.minInv) {
+        const mi = res.minInv, need = mi.ups.filter(u => !u.off), skip = mi.ups.filter(u => u.off);
+        const lab = u => `${nm(u.o.id)}${u.o.shiny ? '★' : ''} ${u.k === 'rank' ? `R${u.o.rank || 0}→R${tier} (주얼 ${u.g}개)` : u.k === 'level' ? `Lv${u.o.level}→100` : '포켓블록'}`;
+        const gems = need.filter(u => u.k === 'rank').reduce((a, u) => a + u.g, 0);
+        out.insertAdjacentHTML('beforeend', `<div style="margin-top:6px;padding:6px 8px;background:#fffbea;border:1px solid #f3e3a1;border-radius:8px;font-size:13px">
+          <b>💰 1위 팀 최소 투자</b> <span style="font-size:12px;color:#666">승률 ${Math.round(mi.target * 100)}% 이상 유지 기준</span><br>
+          ${need.length ? `꼭 할 것: ${need.map(lab).join(', ')}${gems ? ` · 주얼 합계 ${gems}개` : ''}` : '✨ 투자 없이 지금 그대로도 돼'}<br>
+          ${skip.length ? `<span style="color:#16a34a">안 해도 됨: ${skip.map(lab).join(', ')}</span><br>` : ''}
+          <span style="font-size:12px;color:#666">최소 투자만 했을 때 승률 <b>${Math.round(mi.rate * 100)}%</b> (전부 키우면 ${Math.round(mi.full * 100)}%) · 비싼 투자(랭크)부터 빼보면서 찾은 거라 조합에 따라 더 싼 방법이 있을 수도 있어</span></div>`);
+      }
       qa('.pcuse').forEach(b => b.onclick = () => {
         const r = res.finals[+b.dataset.i];
         const ins = qa('.pcm'), rs = qa('.pcr'), ts = qa('.pct'), ps = qa('.pcpin');
