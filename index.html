@@ -661,6 +661,150 @@ function setup() {
     }
   })();
 
+  // ===== 사탕공장 · 포켓블록 보스 자동 추천 =====
+  (() => {
+    const CR = A.CandyRun, BB = A.BlocBoss;
+    const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
+    const clone = m => JSON.parse(BASE.get(m.uid) || JSON.stringify(m));
+    const reset = m => { const o = clone(m); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); };
+    const isMega = id => !!(G.DEX[id] || {}).mega;
+    const bestCopies = filter => {
+      const best = new Map();
+      for (const m of own) {
+        if (filter && !filter(m)) continue;
+        const o = clone(m), k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level;
+        const c = best.get(o.id); if (!c || k > c.k) best.set(o.id, { m, k });
+      }
+      return [...best.values()].map(x => x.m);
+    };
+    const score = (mons, foes) => mons.map(m => {
+      let v = 0; for (const f of foes) { try { v += A.Adventure.counterValue(clone(m), f) || 0; } catch (e) {} }
+      return { m, v };
+    }).sort((a, b) => b.v - a.v);
+    const repsOf = types => {
+      const out = [];
+      for (const ty of types) {
+        const c = Object.values(G.DEX).filter(d => d && d.types && d.types[0] === ty && !d.legendary && !d.mythical && !d.mega && d.stats)
+          .sort((a, b) => Object.values(b.stats).reduce((x, y) => x + y, 0) - Object.values(a.stats).reduce((x, y) => x + y, 0)).slice(0, 3);
+        out.push(...c.map(d => ({ id: d.id, level: 100, boss: false })));
+      }
+      return out;
+    };
+    // 공통: 한 칸씩 바꿔가며 점수 올리기
+    const climb = async (team, pool, size, evalFn, say, passes) => {
+      const cache = new Map(); let evals = 0;
+      const ev = async t => { const k = t.map(m => m.uid).join(','); if (cache.has(k)) return cache.get(k); const r = await evalFn(t); cache.set(k, r); evals++; if (evals % 3 === 0) await new Promise(res => setTimeout(res, 0)); return r; };
+      let cur = await ev(team);
+      for (let p = 0; p < passes; p++) {
+        let imp = false;
+        for (let i = 0; i < team.length; i++) {
+          for (const c of pool) {
+            if (team.includes(c)) continue;
+            const t2 = team.slice(); t2[i] = c;
+            if (t2.filter(m => isMega(m.id)).length > 1) continue;
+            const r = await ev(t2);
+            if (r.sc > cur.sc + 1e-9) { team = t2; cur = r; imp = true; }
+            say(evals, cur);
+          }
+        }
+        if (!imp) break;
+      }
+      return { team, cur, cache, evals, ev };
+    };
+    const addBtn = (afterSel, id, text) => { const b = document.createElement('button'); b.id = id; b.textContent = text; q(afterSel).after(' ', b); return b; };
+    const showRec = (outSel, items, fillCls, fmt) => {
+      const out = q(outSel);
+      items.slice().reverse().forEach(r => {
+        const d = document.createElement('div'); d.style.cssText = 'border-top:1px dashed #bbb;padding:6px 0';
+        d.innerHTML = `<span style="font-size:11px;color:#4a6cf7">추천</span> ${fmt(r)}<br><span style="font-size:13px">${r.team.map((m, k) => { const o = clone(m); return `${k + 1}.${nm(o.id)}${o.shiny ? '★' : ''} R${o.rank || 0}`; }).join(' · ')}</span> `;
+        const b = document.createElement('button'); b.textContent = '이 팀 넣기';
+        b.onclick = () => qa(fillCls).forEach((x, i) => { x.value = r.team[i] ? label(r.team[i]) : ''; });
+        d.appendChild(b); out.prepend(d);
+      });
+    };
+
+    // --- 사탕공장 추천 ---
+    if (CR && q('#cdrun')) {
+      const btn = addBtn('#cdrun', 'cdrec', '추천 찾기');
+      let busy = false;
+      const runOnce = (mons, type, from) => {
+        const keepET = S.eventTeams && S.eventTeams.candy, keepC = JSON.stringify(S.candy || {});
+        mons.forEach(reset);
+        window.__CT = type; S.eventTeams = S.eventTeams || {}; S.eventTeams.candy = mons.map(m => m.uid);
+        S.candy = { ...JSON.parse(keepC), played: null, runs: 0, run: null };
+        st.tower = null; st.zone = null; st.league = null; st.battle = null;
+        let floor = 0;
+        try {
+          if (A.Adventure.startTower(true, 'candy', from)) {
+            for (let i = 0; i < 1500000; i++) {
+              let end = false;
+              for (const e of (A.Adventure.step() || [])) if (e.type === 'towerEnd') { floor = e.floor; end = true; }
+              if (end || !st.tower) break;
+            }
+          }
+        } catch (e) {}
+        S.candy = JSON.parse(keepC); if (S.eventTeams) S.eventTeams.candy = keepET; st.tower = null; window.__CT = null;
+        mons.forEach(reset);
+        return floor;
+      };
+      btn.onclick = async () => {
+        if (busy) return; busy = true;
+        const type = q('#cdty').value, from = +q('#cdst').value;
+        const say = t => { q('#cdmsg').textContent = t; };
+        say('⏳ 후보 고르는 중…');
+        const allowed = m => { try { return CR.allowed ? CR.allowed(m) : true; } catch (e) { return true; } };
+        const cands = bestCopies(allowed);
+        const sc = score(cands, repsOf([type]));
+        const pool = sc.slice(0, 14).map(x => x.m);
+        const added = pool.filter(m => !S.mons.includes(m)); added.forEach(m => S.mons.push(m));
+        const evalFn = async t => { const f1 = runOnce(t, type, from); await new Promise(r => setTimeout(r, 0)); const f2 = runOnce(t, type, from); return { team: t.slice(), sc: (f1 + f2) / 2 }; };
+        let team = []; for (const x of sc) { if (team.length >= 6) break; if (pool.includes(x.m) && !(isMega(x.m.id) && team.some(m => isMega(m.id)))) team.push(x.m); }
+        const res = await climb(team, pool, 6, evalFn, (n, c) => say(`🔍 조합 ${n}개 확인… 지금 최고 ${Math.round(c.sc)}층`), 2);
+        const tops = [...res.cache.values()].sort((a, b) => b.sc - a.sc);
+        const uniq = [], seen = new Set();
+        for (const r of tops) { const k = r.team.map(m => m.uid).sort().join(','); if (seen.has(k)) continue; seen.add(k); uniq.push(r); if (uniq.length >= 3) break; }
+        const finals = [];
+        for (const r of uniq) { say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); const fl = []; for (let i = 0; i < 5; i++) { fl.push(runOnce(r.team, type, from)); await new Promise(x => setTimeout(x, 0)); } finals.push({ team: r.team, avg: fl.reduce((a, b) => a + b, 0) / fl.length, min: Math.min(...fl), max: Math.max(...fl) }); }
+        finals.sort((a, b) => b.avg - a.avg);
+        added.forEach(m => { const j = S.mons.indexOf(m); if (j >= 0) S.mons.splice(j, 1); });
+        showRec('#cdout', finals, '.cdm', r => `<b style="font-size:16px">${Math.round(r.avg)}층</b> <span style="color:#666;font-size:12px">(${r.min}~${r.max})</span>`);
+        say(`✅ 조합 ${res.evals}개 확인 완료 (추천 3개)`);
+        busy = false;
+      };
+    }
+
+    // --- 포켓블록 보스 추천 ---
+    if (BB && BB.plan && q('#blrun')) {
+      const btn = addBtn('#blrun', 'blrec', '추천 찾기');
+      let busy = false;
+      const dates = (we, n) => { const out = []; const d = new Date(2027, 0, 4); while (out.length < n) { const w2 = d.getDay(); if ((w2 === 0 || w2 === 6) === we) out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); d.setDate(d.getDate() + 1); } return out; };
+      btn.onclick = async () => {
+        if (busy) return; busy = true;
+        const boss = +q('#blb').value, taste = q('#blt').value, we = q('#bld').value === 'we';
+        const say = t => { q('#blmsg').textContent = t; };
+        say('⏳ 후보 고르는 중…');
+        await new Promise(r => setTimeout(r, 0));
+        const plan = (t, days) => { let s = 0, got = 0, rb = 0, mn = 99, mx = 0; for (const day of days) { let r; try { r = BB.plan(t.map(clone), { day, boss, taste }); } catch (e) { r = { step: 0, pct: 0, got: 0, rb: 0 }; } s += (r.step || 0) + Math.min(0.99, r.pct || 0); got += r.got || 0; rb += r.rb || 0; mn = Math.min(mn, r.step || 0); mx = Math.max(mx, r.step || 0); } const n = days.length; return { team: t.slice(), sc: s / n, got: got / n, rb: rb / n, min: mn, max: mx }; };
+        const D3 = dates(we, 3), D10 = dates(we, 10);
+        const sc = score(bestCopies(), [{ id: boss, level: 100, boss: true }]);
+        const pool = sc.slice(0, 24).map(x => x.m);
+        let team = []; for (const x of sc) { if (team.length >= 10) break; if (!(isMega(x.m.id) && team.some(m => isMega(m.id)))) team.push(x.m); }
+        const res = await climb(team, pool, 10, async t => plan(t, D3), (n, c) => say(`🔍 조합 ${n}개 확인… 지금 최고 ${c.sc.toFixed(1)}단계`), 2);
+        // 순서(앞 3마리 보너스) 맞추기
+        say('🔀 출전 순서 맞추는 중…');
+        let bt = res.team.slice(), br = plan(bt, D3);
+        for (let i = 0; i < bt.length; i++) for (let j = i + 1; j < bt.length; j++) { const t2 = bt.slice(); [t2[i], t2[j]] = [t2[j], t2[i]]; const r = plan(t2, D3); if (r.sc > br.sc + 1e-9) { bt = t2; br = r; } }
+        const tops = [...res.cache.values()].sort((a, b) => b.sc - a.sc);
+        const cand = [bt, ...tops.map(r => r.team)];
+        const uniq = [], seen = new Set();
+        for (const t of cand) { const k = t.map(m => m.uid).sort().join(','); if (seen.has(k)) continue; seen.add(k); uniq.push(t); if (uniq.length >= 3) break; }
+        const finals = uniq.map(t => plan(t, D10)).sort((a, b) => b.sc - a.sc);
+        showRec('#blout', finals, '.blm', r => `<b style="font-size:16px">${Math.floor(r.sc)}단계</b> <span style="color:#666;font-size:12px">(${r.min}~${r.max}) · 블록 ${r.got.toFixed(1)}개 · 무지개 ${r.rb.toFixed(1)}개</span>`);
+        say(`✅ 조합 ${res.evals}개 확인 완료 (추천 3개, 순서까지 맞춤)`);
+        busy = false;
+      };
+    }
+  })();
   let busy = false;
   $('#run').onclick = async () => {
     if (busy) return;
