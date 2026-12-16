@@ -1250,7 +1250,7 @@
         <label style="font-size:12px">미리보기 <select id="sllook"><option>200</option><option selected>500</option><option>1000</option></select>판</label>
         <button id="slrun">계산</button></div>
       <div id="slout" style="font-size:13px"></div>
-      <div style="font-size:11px;color:#666;margin-top:6px">게임에서 슬롯을 돌린 뒤엔 시뮬 페이지를 새로고침하고 북마크를 다시 눌러야 순서가 맞아 (앱은 세이브를 다시 붙여넣기). 중간에 다른 배팅·줄 수로 한 판이라도 돌리면 그 조합의 순서만 한 칸 넘어가.</div>`;
+      <div style="font-size:11px;color:#666;margin-top:6px">[계산]을 누를 때마다 이 브라우저의 최신 세이브를 다시 읽어 (새로고침 필요 없음). 다른 기기에서 돌렸으면 그 기기 세이브가 넘어온 뒤에 계산해 · 앱은 세이브를 다시 붙여넣기. 중간에 다른 배팅·줄 수로 한 판이라도 돌리면 그 조합의 순서만 한 칸 넘어가.</div>`;
     host.appendChild(w);
     q('#slrun').onclick = () => {
       const sv = readSave();
