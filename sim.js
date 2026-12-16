@@ -752,6 +752,43 @@
       };
     }
   })();
+  // ===== 기술 잠금 (칸마다) =====
+  (() => {
+    const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
+    window.__pcBan = window.__pcBan || {};
+    const TYK = { normal: '노말', fire: '불꽃', water: '물', grass: '풀', electric: '전기', ice: '얼음', fighting: '격투', poison: '독', ground: '땅', flying: '비행', psychic: '에스퍼', bug: '벌레', rock: '바위', ghost: '고스트', dragon: '드래곤', dark: '악', steel: '강철', fairy: '페어리' };
+    const pop = document.createElement('div');
+    pop.style.cssText = 'display:none;margin:4px 0 8px;padding:8px;border:1px solid #c9d2f5;border-radius:8px;background:#f8f9ff;font-size:13px';
+    const ins = qa('.pcm');
+    ins.forEach((inp, i) => {
+      const b = document.createElement('button');
+      b.className = 'pcmv'; b.textContent = '기술'; b.title = '이 칸 포켓몬의 기술 잠금';
+      const row = inp.parentElement; row.appendChild(b);
+      inp.addEventListener('change', () => { delete window.__pcBan[i]; b.textContent = '기술'; });
+      b.onclick = () => {
+        const m = byLabel.get(inp.value.trim());
+        if (!m) { pop.style.display = 'block'; row.after(pop); pop.textContent = '먼저 포켓몬을 골라줘'; return; }
+        if (pop.style.display === 'block' && pop.dataset.i === String(i)) { pop.style.display = 'none'; return; }
+        const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m));
+        const lv = (q('.pclv') || q('#lv100'))?.checked ? 100 : o.level;
+        let list = []; try { list = [...new Set(G.learnOf(o).filter(x => x[0] <= lv).map(x => x[1]))]; } catch (e) {}
+        list = list.filter(k => A.MOVES[k]).sort((a, b2) => (A.MOVES[b2].power || 0) - (A.MOVES[a].power || 0));
+        const ov = window.__pcBan[i] && window.__pcBan[i].uid === m.uid ? window.__pcBan[i].ban : null;
+        const cur = new Set(ov || o.ban || []);
+        pop.dataset.i = String(i);
+        pop.innerHTML = `<b>${nm(o.id)} 기술 잠금</b> <span style="font-size:11px;color:#666">체크한 기술은 안 써 · 처음엔 게임에 설정한 잠금 그대로</span>
+          <div style="display:flex;flex-wrap:wrap;gap:2px 10px;margin:6px 0">${list.map(k => { const mv = A.MOVES[k]; return `<label style="white-space:nowrap"><input type="checkbox" value="${k}" ${cur.has(k) ? 'checked' : ''}> ${mv.name} <span style="color:#888;font-size:11px">${TYK[mv.type] || mv.type} ${mv.cat === 'spec' ? '특수' : mv.cat === 'phys' ? '물리' : '변화'}${mv.power ? ' ' + mv.power : ''}</span></label>`; }).join('')}</div>
+          <button class="pcmvok">적용</button> <button class="pcmvreset">게임 설정대로</button>`;
+        row.after(pop); pop.style.display = 'block';
+        pop.querySelector('.pcmvok').onclick = () => {
+          window.__pcBan[i] = { uid: m.uid, ban: [...pop.querySelectorAll('input:checked')].map(x => x.value) };
+          b.textContent = `기술 🔒${window.__pcBan[i].ban.length}`; pop.style.display = 'none';
+        };
+        pop.querySelector('.pcmvreset').onclick = () => { delete window.__pcBan[i]; b.textContent = '기술'; pop.style.display = 'none'; };
+      };
+    });
+  })();
+
   // ===== 투자 효과 분석 =====
   (() => {
     const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
@@ -771,7 +808,7 @@
       if (busy) return;
       const bossSel = q('.pcboss') || q('#boss'), tierSel = q('.pctier') || q('#tier'), nSel = q('.pcn') || q('#runs'), lvc = q('.pclv') || q('#lv100');
       const BOSS = parseBoss(bossSel.value), tier = +tierSel.value, N = MOBILE ? Math.min(20, +nSel.value) : Math.max(30, +nSel.value), lv = lvc.checked;
-      const rows = qa('.pcm').map((inp, i) => ({ raw: inp.value.trim(), m: byLabel.get(inp.value.trim()), r: qa('.pcr')[i].value, t: qa('.pct')[i].value })).filter(x => x.raw);
+      const rows = qa('.pcm').map((inp, i) => ({ si: i, raw: inp.value.trim(), m: byLabel.get(inp.value.trim()), r: qa('.pcr')[i].value, t: qa('.pct')[i].value })).filter(x => x.raw);
       if (!rows.length || rows.some(x => !x.m)) { out.innerHTML = '<p>❌ 팀 칸을 목록에서 채워줘</p>'; return; }
       busy = true; btn.disabled = true; window.__pcStop = false;
       if (!isLeague(BOSS)) { try { history.replaceState(null, '', location.pathname + '?megaraid=' + BOSS); } catch (e) {} }
@@ -784,6 +821,7 @@
       const apply = ov => mons.forEach((m, i) => {
         const o = JSON.parse(snap[i]); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o);
         const e = eff(i); m.rank = e.rank; if (e.taste) m.taste = e.taste; else delete m.taste; m.level = e.level;
+        { const x = rows[i]; const bo = window.__pcBan && window.__pcBan[x.si]; if (bo && bo.uid === m.uid) m.ban = bo.ban.slice(); }
         if (ov && ov.i === i) { if (ov.rank != null) m.rank = ov.rank; if (ov.taste) m.taste = TASTE[ov.taste]; if (ov.level) m.level = ov.level; }
       });
       const rate = async ov => {
@@ -1112,7 +1150,7 @@
   $('#pcrun').onclick = async () => {
     if (busy) return;
     const BOSS = parseBoss($('.pcboss').value), tier = +$('.pctier').value, N = +$('.pcn').value, lv = $('.pclv').checked;
-    const rows = $$('.pcm').map((inp, i) => ({ m: byLabel.get(inp.value.trim()), raw: inp.value.trim(), r: $$('.pcr')[i].value, t: $$('.pct')[i].value })).filter(x => x.raw);
+    const rows = $$('.pcm').map((inp, i) => ({ si: i, m: byLabel.get(inp.value.trim()), raw: inp.value.trim(), r: $$('.pcr')[i].value, t: $$('.pct')[i].value })).filter(x => x.raw);
     const bad = rows.filter(x => !x.m);
     if (!rows.length || bad.length) { $('#pcprog').textContent = '❌ 목록에서 골라줘: ' + (bad.map(x => x.raw).join(', ') || '팀이 비었어'); return; }
     busy = true;
@@ -1128,6 +1166,7 @@
       if (x.r !== '') m.rank = +x.r;
       if (x.t === 'none') delete m.taste; else if (x.t) m.taste = TASTE[x.t];
       if (lv && m.level < 100) m.level = 100;
+      const bo = window.__pcBan && window.__pcBan[x.si]; if (bo && bo.uid === m.uid) m.ban = bo.ban.slice();
     });
     const origTeam = S.team;
     S.team = mons.map(m => m.uid);
