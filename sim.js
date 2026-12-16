@@ -1708,24 +1708,115 @@
     };
   })();
 
+  // ===== 오늘 (매일 아침 8시 초기화되는 것들) =====
+  (() => {
+    const q = s => ROOT.querySelector(s);
+    const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
+    const DAYURL = ((A.CONFIG && A.CONFIG.DAY_FILE && A.CONFIG.DAY_FILE.URL) || 'https://qglircqqrtgdvxawisoz.supabase.co/storage/v1/object/public/day/');
+    const RK = { kanto: '관동', johto: '성도', hoenn: '호연', sinnoh: '신오', unova: '하나', kalos: '칼로스' };
+    const TY = { normal: '노말', fire: '불꽃', water: '물', grass: '풀', electric: '전기', ice: '얼음', fighting: '격투', poison: '독', ground: '땅', flying: '비행', psychic: '에스퍼', bug: '벌레', rock: '바위', ghost: '고스트', dragon: '드래곤', dark: '악', steel: '강철', fairy: '페어리' };
+    const TASTEK = { atk: '매운맛(공격)', def: '신맛(방어)', spa: '떫은맛(특공)', spd: '쓴맛(특방)', spe: '단맛(스피드)' };
+    const UTK = { flooded: '침수', volcanic: '화산', crystal: '수정', dark: '어둠', ancient: '고대', galleries: '갱도' };
+    const w = document.createElement('div');
+    w.id = 'secDY'; w.style.cssText = 'margin-top:12px;padding:8px;background:#fff8f0;border-radius:8px';
+    w.innerHTML = `<b>📅 오늘 할 것</b> <span id="dyclk" style="font-size:12px;color:#666"></span> <button id="dyref" style="font-size:12px">새로고침</button>
+      <div id="dyout" style="font-size:13px;margin-top:4px">불러오는 중…</div>
+      <div style="font-size:11px;color:#666;margin-top:6px">게임이 쓰는 '오늘 파일'(서버 공개 파일)이랑 이 브라우저의 최신 세이브를 읽어서 보여줘 · 1분마다 저절로 갱신, 아침 8시(파리 자정)에 날이 바뀌면 새로 받아와 · ✅ = 오늘 이미 함</div>`;
+    host.appendChild(w);
+    const getFetch = () => { try { const f = document.createElement('iframe'); f.style.display = 'none'; document.body.appendChild(f); return f.contentWindow.fetch.bind(f.contentWindow); } catch (e) { return window.fetch; } };
+    const F = getFetch();
+    // 게임 날짜 = 파리 시간 기준
+    const parisDay = (t = Date.now()) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(t)).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}`; };
+    const msToReset = () => { const now = Date.now(); const d0 = parisDay(now); let lo = now, hi = now + 26 * 3600e3; while (hi - lo > 60e3) { const mid = (lo + hi) / 2; if (parisDay(mid) === d0) lo = mid; else hi = mid; } return hi - now; };
+    const hm = ms => { const m = Math.max(0, Math.round(ms / 60e3)); return `${Math.floor(m / 60)}시간 ${m % 60}분`; };
+    let cache = { day: null, data: null };
+    const loadDay = async day => {
+      if (cache.day === day && cache.data) return cache.data;
+      try { const r = await F(DAYURL + day + '.json', { cache: 'no-cache' }); if (r.ok) { const j = await r.json(); if (j && j.day === day) { cache = { day, data: j }; return j; } } } catch (e) {}
+      try { const j = JSON.parse(localStorage.getItem('pokecatch.dayfile')); if (j && j.day === day) { cache = { day, data: j }; return j; } } catch (e) {}
+      return null;
+    };
+    const readSave = () => { try { const raw = localStorage.getItem('gachamon-save-v1'); if (raw) { const j = JSON.parse(raw); if (j && j.mons) return j; } } catch (e) {} return S; };
+    const nmS = id => (G.DEX[id] && G.DEX[id].name) || ('#' + id);
+    const render = async () => {
+      const day = parisDay();
+      q('#dyclk').textContent = `· 게임 날짜 ${day} · 초기화까지 ${hm(msToReset())}`;
+      const j = await loadDay(day), sv = readSave();
+      const parts = [];
+      // 일일 레이드
+      if (j && j.raids && j.raids.days && j.raids.days[day]) {
+        const today = j.raids.days[day], done = (sv.raids && sv.raids.done) || {};
+        const shinySeen = sv.seenShiny || {};
+        parts.push(`<div style="margin:6px 0 2px;font-weight:700">⚔ 일일 레이드</div>` + Object.entries(today).map(([reg, id]) => {
+          const did = done[`${reg}|${day}`];
+          const own = (sv.mons || []).filter(m => m.id === id);
+          const sh = shinySeen[id] || own.some(m => m.shiny);
+          return `<div>${did ? '✅' : '⬜'} ${RK[reg] || reg}: <b>${nmS(id)}</b> <span style="font-size:11px;color:#888">${sh ? '이로치 있음' : '<b style="color:#d97706">이로치 없음</b>'}${own.length ? '' : ' · 미보유'}</span></div>`;
+        }).join(''));
+      } else parts.push('<div style="color:#999">일일 레이드 정보를 못 받았어 (게임을 한 번 켜면 생겨)</div>');
+      // 사탕공장 · 포켓블록 보스
+      if (j && j.candy && j.candy.day === day) {
+        const c = sv.candy || {}; const runs = c.played === day ? (c.runs || 1) : (c.last && c.last.day === day ? 1 : 0);
+        let per = 1; try { per = A.CandyRun.perDay() || 1; } catch (e) {}
+        parts.push(`<div style="margin-top:6px">${runs >= per ? '✅' : '⬜'} 🍬 사탕공장: <b>${TY[j.candy.type] || j.candy.type} 테마</b> <span style="font-size:11px;color:#888">오늘 ${runs}/${per}번 · 최고 ${c.best || '-'}층</span></div>`);
+      }
+      if (j && j.bloc && j.bloc.day === day) {
+        const b = sv.bloc || {}; const runs = b.played === day ? (b.runs || 1) : (b.last && b.last.day === day ? 1 : 0);
+        let per = 1; try { per = A.BlocBoss.perDay() || 1; } catch (e) {}
+        parts.push(`<div>${runs >= per ? '✅' : '⬜'} 🎯 포켓블록 보스: <b>${nmS(j.bloc.boss)}</b> · ${TASTEK[j.bloc.taste] || j.bloc.taste} <span style="font-size:11px;color:#888">오늘 ${runs}/${per}번</span></div>`);
+      }
+      // 지하
+      try {
+        const U = A.Underground, ths = [0, 1, 2, 3].map(i => { try { return U.theme(i).key; } catch (e) { return null; } }).filter(Boolean);
+        const u = sv.under || {}; const used = u.day === day ? Object.keys(u.used || {}).length : 0;
+        parts.push(`<div style="margin-top:6px">⛏ 지하 테마: <b>${ths.map(k => UTK[k] || k).join(' · ')}</b> <span style="font-size:11px;color:#888">오늘 보낸 포켓몬 ${used}마리</span></div>`);
+      } catch (e) {}
+      // 사파리
+      try { const st = A.Adventure.safariType(); if (st) parts.push(`<div>🌿 사파리 오늘 타입: <b>${TY[st] || st}</b></div>`); } catch (e) {}
+      // 이번 주
+      if (j && j.mega && j.mega.boss) {
+        const dow = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', weekday: 'short' }).format(new Date());
+        parts.push(`<div style="margin:8px 0 2px;font-weight:700">📆 이번 주</div><div>💎 전설 메가레이드: <b>${nmS(j.mega.boss)}</b> <span style="font-size:11px;color:#888">${dow === 'Tue' ? '<b style="color:#16a34a">오늘(화요일) 열림</b>' : '화요일에만 열려'}</span></div>`);
+      }
+      try {
+        const tw = sv.tower || {}, wk = A.Tower.weekKey();
+        parts.push(`<div>🗼 배틀타워: 이번 주 최고 <b>${tw.best && tw.best.week === wk ? tw.best.floor + '층' : '아직 안 함'}</b></div>`);
+      } catch (e) {}
+      // 지금 열린 시간 제한 전설
+      try {
+        const LZ = A.LegendZones, open = [], shut = [];
+        for (const z of [...(LZ.ZONES || []), ...(LZ.ROAM_ZONES || [])]) {
+          if (!(z.when || z.moon) || z.noElite) continue;
+          let o = false; try { o = LZ.eliteOpen(z); } catch (e) {}
+          (o ? open : shut).push(nmS(z.forms ? z.forms[0] : z.id) + (o ? '' : ` <span style="font-size:11px;color:#999">(${(() => { try { return LZ.whenText(z); } catch (e) { return ''; } })()})</span>`));
+        }
+        if (open.length || shut.length) parts.push(`<div style="margin:8px 0 2px;font-weight:700">🌗 시간 조건 전설 엘리트</div><div>지금 열림: ${open.join(', ') || '없음'}</div><div style="font-size:12px;color:#888">닫힘: ${shut.join(', ') || '없음'}</div>`);
+      } catch (e) {}
+      q('#dyout').innerHTML = parts.join('');
+    };
+    q('#dyref').onclick = () => { cache = { day: null, data: null }; render(); };
+    render();
+    setInterval(() => { if (document.body.contains(w)) render(); }, 60e3);
+  })();
+
   // ===== 탭 UI =====
   (() => {
     const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
     if (!host || host.querySelector('.pctabs')) return;
-    const secs = [['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트'], ['secSL', '🎰 슬롯'], ['secTW', '🗼 타워'], ['secLV', '📈 렙업']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
+    const secs = [['secDY', '📅 오늘'], ['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트'], ['secSL', '🎰 슬롯'], ['secTW', '🗼 타워'], ['secLV', '📈 렙업']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
     const keep = new Set(ROOT === document ? [] : [...host.children].slice(0, 3));
     const el = document.createElement('div'); el.id = 'secEL';
-    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV)$/.test(c.id)).forEach(c => el.appendChild(c));
+    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV|DY)$/.test(c.id)).forEach(c => el.appendChild(c));
     const bar = document.createElement('div'); bar.className = 'pctabs';
     bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:1 1 30%;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button>`;
-    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV');
+    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY');
     host.insertBefore(bar, first); host.insertBefore(el, first);
     const style = document.createElement('style');
     style.textContent = `
       .pctabs{display:flex;flex-wrap:wrap;gap:4px;position:sticky;top:${ROOT === document ? 0 : -12}px;background:#fff;padding:6px 0;margin:6px 0;z-index:5}
       .pctabs button{flex:1 1 30%;min-width:0;border:1px solid #c9d2f5;background:#f3f5ff;border-radius:8px;padding:8px 2px;font-weight:700;cursor:pointer;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .pctabs button.on{background:#4a6cf7;color:#fff;border-color:#4a6cf7}
-      #secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV{margin-top:4px!important}
+      #secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY{margin-top:4px!important}
       #pcsim button,#stepSim button{border-radius:8px;border:1px solid #ccd3e6;background:#fff;padding:5px 10px;cursor:pointer;min-height:34px;font-size:13px}
       #pcsim select,#pcsim input:not([type=checkbox]){border:1px solid #ccd3e6;border-radius:6px;padding:4px 6px;min-height:34px;font-size:13px;background:#fff}
       #pcsim #pcrun,#run,#pcrec,#ugrec,#cdrec,#blrec{background:#4a6cf7!important;color:#fff!important;border:0!important;font-weight:700}
@@ -1742,7 +1833,7 @@
       if (b.id === 'pcstop') { window.__pcStop = true; b.textContent = '⏹ 중지 중…'; setTimeout(() => { b.textContent = '⏹ 중지'; }, 1500); return; }
       if (b.dataset.s) show(b.dataset.s);
     };
-    show('secEL');
+    show(host.querySelector('#secDY') ? 'secDY' : 'secEL');
   })();
   let busy = false;
   $('#pcrun').onclick = async () => {
