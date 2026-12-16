@@ -1212,14 +1212,14 @@ function setup() {
           const wNow = low ? 0 : await rate(bo.B, tier, mons, null, N);
           if (!now || wNow > now.wr) now = { ids, mons, mb, wr: wNow };
           const wInv = wNow >= 0.99 ? wNow : await rate(bo.B, tier, mons, mb, N);
-          const cost = []; let taste = 0, lvl = 0;
+          const cost = []; let taste = 0, lvl = 0; const lvls = [];
           mons.forEach((m, k) => {
             const o = base(m), cr = o.rank || 0, nr = Math.min(5, (mb[k] || {}).r || 0);
             if (nr > cr) { let g = 0; for (let r = cr + 1; r <= nr; r++) g += r; let kinds = []; try { kinds = U.rankOf({ ...o, rank: cr }).kinds || []; } catch (e) {} cost.push({ m, id: m.id, from: cr, to: nr, g, kinds }); }
             if ((mb[k] || {}).pct && !o.taste) taste++;
-            if (o.level < 100) lvl++;
+            if (o.level < 100) { lvl++; lvls.push(`${nm(o.id)} Lv${o.level}`); }
           });
-          const rec = { ids, mons, mb, wr: wInv, cost, gems: cost.reduce((a, c) => a + c.g, 0), taste, lvl };
+          const rec = { ids, mons, mb, wr: wInv, cost, gems: cost.reduce((a, c) => a + c.g, 0), taste, lvl, lvls };
           const ok = x => x.wr >= 0.6;
           if (!inv || (ok(rec) && !ok(inv)) || (ok(rec) === ok(inv) && (rec.gems < inv.gems || (rec.gems === inv.gems && rec.wr > inv.wr)))) inv = rec;
         }
@@ -1237,7 +1237,7 @@ function setup() {
         const idx = keep.push({ r, kind }) - 1;
         const t = kind === 'now' ? r.now : r.inv;
         const extra = kind === 'now' ? '' : ` · 주얼 ${t.gems}개${t.taste ? ` · 포켓블록 ${t.taste}마리` : ''}${t.lvl ? ` · Lv100 ${t.lvl}마리` : ''}`;
-        const ups = kind === 'now' || !t.cost.length ? '' : `<br><span style="font-size:12px;color:#555">키울 것: ${t.cost.map(c => `${nm(c.id)} R${c.from}→R${c.to}`).join(', ')}</span>`;
+        const ups = kind === 'now' ? '' : [t.cost.length ? `랭크: ${t.cost.map(c => `${nm(c.id)} R${c.from}→R${c.to}`).join(', ')}` : '', (t.lvls || []).length ? `Lv100까지: ${t.lvls.join(', ')}` : ''].filter(Boolean).map(x => `<br><span style="font-size:12px;color:#555">${x}</span>`).join('');
         return `<div style="border-top:1px solid #d5e6f7;padding:6px 0"><b>${r.name} 엘리트 ${RN[r.tier - 1]}</b> <b style="color:#16a34a">${pct(t.wr)}</b> <span style="font-size:12px;color:#666">보상: ${r.reward}${extra}</span> <button class="rtuse" data-i="${idx}">팀 넣기</button><br><span style="font-size:12px">${teamTxt(t.mons, t.mb, kind !== 'now')}</span>${ups}</div>`;
       };
       // 투자 우선순위: 여러 보스에 쓰이는 포켓몬부터
@@ -1254,7 +1254,7 @@ function setup() {
       const sec = (title, list, kind, color) => list.length ? `<div style="margin:10px 0 4px;font-weight:700;color:${color}">${title} (${list.length})</div>` + list.map(r => item(r, kind)).join('') : '';
       q('#rtout').innerHTML =
         sec('① 지금 그대로 깰 수 있어', ready, 'now', '#16a34a') +
-        sec('② 포켓블록·레벨만 맞추면 돼 (주얼 0개)', free, 'inv', '#2563eb') +
+        sec('② 포켓블록·레벨업만 하면 돼 (주얼 0개)', free, 'inv', '#2563eb') +
         sec('③ 주얼 조금 쓰면 돼 (적은 순)', cheap, 'inv', '#d97706') +
         (invList ? `<div style="margin:10px 0 4px;font-weight:700;color:#7c3aed">💎 투자 우선순위 (여러 곳에 쓰이는 순)</div>${invList}` : '') +
         (hard.length ? `<div style="margin:10px 0 4px;font-weight:700;color:#999">④ 아직 어려워 (${hard.length})</div><div style="font-size:12px;color:#888">${hard.map(r => `${r.name} ${RN[r.tier - 1]}${r.inv ? '' : '(보유 포켓몬으로 채울 공략 팀 없음)'}`).join(', ')}</div>` : '') +
