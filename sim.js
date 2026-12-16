@@ -771,13 +771,13 @@
         if (ov && ov.i === i) { if (ov.rank != null) m.rank = ov.rank; if (ov.taste) m.taste = TASTE[ov.taste]; if (ov.level) m.level = ov.level; }
       });
       const rate = async ov => {
-        S.team = mons.map(m => m.uid); let w = 0;
-        for (let b = 0; b < N; b++) { apply(ov); G.healTeam(); if (battle(BOSS, tier)) w++; if (b % 5 === 4) await new Promise(r => setTimeout(r, 0)); }
-        return w / N;
+        S.team = mons.map(m => m.uid); let w = 0, sc = 0;
+        for (let b = 0; b < N; b++) { apply(ov); G.healTeam(); const r = runBattle(BOSS, tier) || 0; sc += r; if (r === 1) w++; if (b % 5 === 4) await new Promise(r => setTimeout(r, 0)); }
+        return { w: w / N, sc: sc / N };
       };
       const say = t => { out.innerHTML = `<p style="font-size:12px">${t}</p>`; };
       say('⏳ 지금 승률 계산 중…');
-      const base = await rate(null);
+      const base0 = await rate(null), base = base0.w;
       const vars = [];
       mons.forEach((m, i) => {
         const e = eff(i);
@@ -789,12 +789,13 @@
       const res = [];
       for (let k = 0; k < vars.length; k++) {
         say(`⏳ 경우 ${k + 1}/${vars.length} 계산 중… (지금 승률 ${Math.round(base * 100)}%)`);
-        res.push({ ...vars[k], p: await rate(vars[k]) });
+        const rr = await rate(vars[k]); res.push({ ...vars[k], p: rr.w, sc: rr.sc });
       }
       apply(null); mons.forEach((m, i) => { const o = JSON.parse(snap[i]); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); });
       S.team = origTeam; st.zone = null; st.battle = null; st.league = null;
       added.forEach(m => { const j = S.mons.indexOf(m); if (j >= 0) S.mons.splice(j, 1); });
-      res.sort((a, b) => b.p - a.p);
+      res.sort((a, b) => b.sc - a.sc);
+      const prog = x => Math.round(Math.min(1, x / 0.9) * 100);
       const cost = v => {
         if (v.kind !== 'rank' || !U || !U.rankOf) return '';
         try {
@@ -806,11 +807,11 @@
         } catch (e) { return ''; }
       };
       out.innerHTML = `<div style="margin:8px 0;padding:8px;border:1px solid #dfe3ee;border-radius:8px">
-        <b>투자 효과</b> <span style="font-size:12px;color:#666">지금 ${Math.round(base * 100)}% · 각 ${N}판 · 한 마리씩만 바꿨을 때</span>
-        ${res.map(v => { const o = JSON.parse(snap[v.i]); const d = Math.round((v.p - base) * 100); const p = Math.round(v.p * 100);
-          return `<div style="margin:6px 0"><div style="font-size:13px"><b>${nm(o.id)}${o.shiny ? '★' : ''}</b> ${v.what} → <b>${p}%</b> <span style="color:${d > 0 ? '#16a34a' : d < 0 ? '#dc2626' : '#666'}">(${d > 0 ? '+' : ''}${d}%p)</span><span style="font-size:11px;color:#666">${cost(v)}</span></div>
-          <div style="height:6px;background:#eef1fb;border-radius:3px"><div style="height:6px;width:${p}%;background:${d > 0 ? '#4a6cf7' : '#c7cbe0'};border-radius:3px"></div></div></div>`; }).join('')}
-        <div style="font-size:11px;color:#666">±5%p 정도는 운 차이일 수 있어. 판 수를 늘리면 더 정확해.</div></div>`;
+        <b>투자 효과</b> <span style="font-size:12px;color:#666">지금 승률 ${Math.round(base * 100)}% · 진 판 평균 진행 ${prog(base0.sc)}% · 각 ${N}판 · 한 마리씩만 바꿨을 때</span>
+        ${res.map(v => { const o = JSON.parse(snap[v.i]); const d = Math.round((v.p - base) * 100); const p = Math.round(v.p * 100); const g = Math.round((v.sc - base0.sc) * 100);
+          return `<div style="margin:6px 0"><div style="font-size:13px"><b>${nm(o.id)}${o.shiny ? '★' : ''}</b> ${v.what} → 승률 <b>${p}%</b> <span style="color:${d > 0 ? '#16a34a' : d < 0 ? '#dc2626' : '#666'}">(${d > 0 ? '+' : ''}${d}%p)</span> · 진행도 ${g > 0 ? '+' : ''}${g}<span style="font-size:11px;color:#666">${cost(v)}</span></div>
+          <div style="height:6px;background:#eef1fb;border-radius:3px"><div style="height:6px;width:${Math.max(p, 2)}%;background:${d > 0 ? '#4a6cf7' : g > 0 ? '#9fb0f5' : '#c7cbe0'};border-radius:3px"></div></div></div>`; }).join('')}
+        <div style="font-size:11px;color:#666">진행도 = 이기기 전까지 보스(리그는 상대)를 얼마나 몰아붙였는지. 승률이 둘 다 0%일 때 어느 쪽이 더 가까운지 비교용 · ±5%p 정도는 운 차이일 수 있어.</div></div>`;
       busy = false; btn.disabled = false;
     };
   })();
