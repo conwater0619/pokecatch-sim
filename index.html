@@ -1518,7 +1518,8 @@ function setup() {
         <select id="lvch" title="자이언트홀이 아닌 걸 고르면 자이언트홀도 같이 돌려서 옆에 비교해">${opts.map(([i, n], k) => `<option value="${i}" ${k === 0 ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <select id="lvmax"><option value="6">최대 6시간</option><option value="12" selected>12시간</option><option value="24">24시간</option></select>
         <button id="lvcur">지금 파티 불러오기</button> <button id="lvload">관동 리그 팀 불러오기</button>
-        <label style="font-size:12px"><input type="checkbox" id="lvfeed" checked> 나온 경험치사탕도 Lv100 안 된 포켓몬한테 나눠 먹이기</label></div>
+        <label style="font-size:12px"><input type="checkbox" id="lvfeed" checked> 나온 경험치사탕도 Lv100 안 된 포켓몬한테 나눠 먹이기</label>
+        <label style="font-size:12px"><input type="checkbox" id="lvbuff" checked> 열매 버프 켠 걸로 (파인열매 경험치×1.25 · 랑사열매 돈×1.25 · 나나열매 레어 아이템×2)</label></div>
       <div id="lvslots">${[0, 1, 2, 3, 4, 5].map(i => `<input class="lvm" list="${dl}" placeholder="${i + 1}번 포켓몬" style="width:100%;box-sizing:border-box;margin:2px 0">`).join('')}</div>
       <div style="margin:6px 0"><button id="lvrun">계산</button> <span id="lvmsg" style="font-size:12px"></span></div>
       <div id="lvout" style="font-size:13px"></div>`;
@@ -1553,7 +1554,7 @@ function setup() {
     const cum = m => { let x = m.xp || 0; for (let l = 1; l < m.level; l++) x += G.xpForNext(l, m) || 0; return x; };
     const hm = h => { const mm = Math.round(h * 60); return mm < 60 ? `${mm}분` : `${Math.floor(mm / 60)}시간${mm % 60 ? ` ${mm % 60}분` : ''}`; };
     // 한 챕터를 MAXH시간까지 돌리고 결과 반환 (세이브는 매번 원래대로)
-    const simRun = async (ch, mons, MAXH, feed, say, tag) => {
+    const simRun = async (ch, mons, MAXH, feed, say, tag, buff) => {
       const STEP = 0.5;
       const sn = snapAll();
       const teamJ = mons.map(m => [m, JSON.stringify(m)]);
@@ -1569,6 +1570,7 @@ function setup() {
         S.road = null; S.team = uids.slice();
         if (!Ad.setChapter(ch)) err = '그 챕터로 못 갔어 (아직 안 열렸을 수도)';
         S.road = null; S.team = uids.slice();
+        if (buff) { S.buffs = S.buffs || {}; S.buffs.xp = { key: 'pinap-berry', until: 9e15 }; S.buffs.money = { key: 'lansat-berry', until: 9e15 }; S.buffs.rare = { key: 'nanab-berry', until: 9e15 }; }
         while (!err && hours < MAXH - 1e-9) {
           if (window.__pcStop) break;
           window.__pcShift = (window.__pcShift || 0) + STEP * 3600e3;
@@ -1608,13 +1610,13 @@ function setup() {
       const bad = ins().filter(i => i.value.trim() && !byLabel.get(i.value.trim()));
       if (!mons.length || bad.length) { q('#lvmsg').textContent = '❌ 목록에서 골라줘'; return; }
       busy = true; window.__pcStop = false;
-      const ch = +q('#lvch').value, MAXH = +q('#lvmax').value, feed = !!(q('#lvfeed') || {}).checked;
+      const ch = +q('#lvch').value, MAXH = +q('#lvmax').value, feed = !!(q('#lvfeed') || {}).checked, buff = !!(q('#lvbuff') || {}).checked;
       const say = t => { q('#lvmsg').textContent = t; };
       const name = c => (opts.find(o => o[0] === c) || [0, c + '챕터'])[1].replace(/ \(\d+챕터\)/, '');
       const runs = [];
       try {
-        runs.push(await simRun(ch, mons, MAXH, feed, say, name(ch)));
-        if (gh >= 0 && ch !== gh && !window.__pcStop) runs.push(await simRun(gh, mons, MAXH, feed, say, '비교: 자이언트홀'));
+        runs.push(await simRun(ch, mons, MAXH, feed, say, name(ch), buff));
+        if (gh >= 0 && ch !== gh && !window.__pcStop) runs.push(await simRun(gh, mons, MAXH, feed, say, '비교: 자이언트홀', buff));
       } finally { busy = false; }
       if (runs[0].err && !runs[0].hours) { say('❌ ' + runs[0].err); return; }
       say(window.__pcStop ? '⏹ 멈춤 (거기까지 계산한 결과)' : '✅ 완료');
@@ -1635,7 +1637,7 @@ function setup() {
         ${line('시간당 사탕', R => R.candy && R.hours ? `${Math.round(R.candy / R.hours / 1e5) / 10}백만 경험치어치${feed ? ' (먹임)' : ''}` : '없음')}
         ${line('시간당 스타열매', R => R.starf && R.hours ? `${(R.starf / R.hours).toFixed(1)}개` : '없음')}
         ${line('계산한 시간', R => hm(R.hours))}</table>
-        <div style="font-size:11px;color:#666;margin-top:4px">초록 칸 = 더 빨리 Lv100 · 게임의 '자리 비운 동안' 계산을 30분 단위로 돌려서 ±30분 오차 · 패배가 많으면 강한 포켓몬을 더 넣어줘.</div>`;
+        <div style="font-size:11px;color:#666;margin-top:4px">${buff ? '열매 버프(경험치·돈·레어 아이템) 켠 상태 · ' : '열매 버프 없이 · '}초록 칸 = 더 빨리 Lv100 · 게임의 '자리 비운 동안' 계산을 30분 단위로 돌려서 ±30분 오차 · 패배가 많으면 강한 포켓몬을 더 넣어줘.</div>`;
     };
   })();
 
