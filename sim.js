@@ -95,6 +95,7 @@
   const tasteOpts = [['', '맛 그대로'], ['none', '맛 없음'], ['phys', '물리 +20%'], ['spec', '특수 +20%']];
   box.innerHTML = `
   <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:15px">포캐 엘리트 시뮬</b> <span style="font-size:11px;color:#666">(전설 ${BOSSES.length}종)</span><span id="pcx" style="cursor:pointer;font-size:18px">✕</span></div>
+  <div style="margin:4px 0"><button id="pccopy">세이브 복사</button> <a href="https://conwater0619.github.io/pokecatch-sim/" style="font-size:12px;color:#4a6cf7">앱(웹페이지) 열기</a> <span id="pccopymsg" style="font-size:12px"></span></div>
   <div style="color:#666;font-size:11px">실제 게임 전투엔진 · 저장/통신 차단됨 · 세이브 안 바뀜</div>
   <div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap">
     ${sel(BOSSES.map(([v, t]) => [v, t]), 'pcboss')}
@@ -113,6 +114,12 @@
   <div id="pcres"></div>`;
   const $ = s => box.querySelector(s), $$ = s => [...box.querySelectorAll(s)];
   $('#pcx').onclick = () => { box.style.display = 'none'; };
+  $('#pccopy').onclick = async () => {
+    let raw = null; try { raw = Storage.prototype.getItem.call(window.localStorage, 'gachamon-save-v1'); } catch (e) {}
+    if (!raw) { $('#pccopymsg').textContent = '세이브를 못 찾았어'; return; }
+    try { await navigator.clipboard.writeText(raw); $('#pccopymsg').textContent = '✅ 복사됨 — 앱에서 [붙여넣기]'; }
+    catch (e) { const ta = document.createElement('textarea'); ta.value = raw; box.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e2) {} ta.remove(); $('#pccopymsg').textContent = ok ? '✅ 복사됨 — 앱에서 [붙여넣기]' : '복사가 막혔어'; }
+  };
   const setTeam = labels => $$('.pcm').forEach((inp, i) => { inp.value = labels[i] || ''; });
   $$('.pcpre').forEach(b => b.onclick = () => {
     if (b.dataset.k === '__cur') setTeam((S.team || []).map(u => own.find(m => m.uid === u)).filter(Boolean).map(label));
