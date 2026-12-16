@@ -305,6 +305,7 @@ function setup() {
       // 1) 후보: 상성·화력 점수(게임 자체 계산) 상위 + 게임 공략 추천 + 고정
       const scored = [];
       for (const { m } of best.values()) {
+        if (rankMode === 'cur' && !fixed.includes(m) && (JSON.parse(BASE.get(m.uid) || '{}').level || 0) < 90) continue;  // 지금 그대로: Lv90 미만은 후보에서 뺌
         prep(m, tier, rankMode);
         let v = 0; for (const foe of foes) { try { v += A.Adventure.counterValue(m, foe) || 0; } catch (e) {} } v /= foes.length;
         unprep(m);
@@ -397,7 +398,7 @@ function setup() {
   const recUI = () => {
     const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
     let recBusy = false;
-    const HELP = { tier: '앞으로 키울 걸 가정: 랭크를 단계까지 올리고 Lv100, 포켓블록 안 먹인 포켓몬은 최대(+20%)로 먹였다고 치고 계산해', cur: '지금 상태 그대로: 지금 랭크·레벨·포켓블록 그대로 계산해 (아무것도 가정 안 함)' };
+    const HELP = { tier: '앞으로 키울 걸 가정: 랭크를 단계까지 올리고 Lv100, 포켓블록 안 먹인 포켓몬은 최대(+20%)로 먹였다고 치고 계산해', cur: '지금 상태 그대로: 지금 랭크·레벨·포켓블록 그대로 계산해 (아무것도 가정 안 함) · Lv90 미만은 후보에서 빼' };
     q('#pcrmode').onchange = () => { const h = q('#pcrmodehelp'); if (h) h.textContent = HELP[q('#pcrmode').value]; };
     q('#pcrec').onclick = async () => {
       if (recBusy) return;
@@ -1140,7 +1141,7 @@ function setup() {
     const w = document.createElement('div');
     w.id = 'secRT'; w.style.cssText = 'margin-top:12px;padding:8px;background:#eef7ff;border-radius:8px';
     w.innerHTML = `<b>루트: 어디부터 깨고, 누구부터 키울까</b>
-      <div style="font-size:12px;color:#555;margin:4px 0">아직 안 깬 다음 엘리트 단계마다 공략 팀을 내 포켓몬으로 채워서 시뮬해. 지금 상태 그대로 / 공략 팀만큼 키웠을 때(랭크·맛·Lv100) 두 가지로 보고, 필요한 주얼과 보유량을 같이 계산해. 메가레이드는 화요일에만 열려서 제외.</div>
+      <div style="font-size:12px;color:#555;margin:4px 0">아직 안 깬 다음 엘리트 단계마다 공략 팀을 내 포켓몬으로 채워서 시뮬해. 지금 상태 그대로(Lv90 미만이 끼는 팀은 제외) / 공략 팀만큼 키웠을 때(랭크·맛·Lv100) 두 가지로 보고, 필요한 주얼과 보유량을 같이 계산해. 메가레이드는 화요일에만 열려서 제외.</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><select id="rtq"><option value="4">빠르게 (보스당 4판)</option><option value="6" selected>보통 (6판)</option><option value="10">꼼꼼히 (10판)</option></select><button id="rtrun">루트 계산</button><span id="rtmsg" style="font-size:12px"></span></div>
       <div id="rtout"></div>`;
     host.appendChild(w);
@@ -1207,7 +1208,8 @@ function setup() {
           if (window.__pcStop) break;
           const ids = Object.values(tm.ids || {}), mb = Object.values(tm.monBuilds || {});
           const mons = ids.map(ownBest); if (mons.some(m => !m)) continue;
-          const wNow = await rate(bo.B, tier, mons, null, N);
+          const low = mons.some(m => (base(m).level || 0) < 90);  // Lv90 미만이 끼면 '지금 그대로'는 계산 안 함
+          const wNow = low ? 0 : await rate(bo.B, tier, mons, null, N);
           if (!now || wNow > now.wr) now = { ids, mons, mb, wr: wNow };
           const wInv = wNow >= 0.99 ? wNow : await rate(bo.B, tier, mons, mb, N);
           const cost = []; let taste = 0, lvl = 0;
