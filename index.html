@@ -1517,7 +1517,8 @@ function setup() {
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0">
         <select id="lvch">${opts.map(([i, n], k) => `<option value="${i}" ${k === 0 ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <select id="lvmax"><option value="6">최대 6시간</option><option value="12" selected>12시간</option><option value="24">24시간</option></select>
-        <button id="lvload">관동 리그 팀 불러오기</button></div>
+        <button id="lvload">관동 리그 팀 불러오기</button>
+        <label style="font-size:12px"><input type="checkbox" id="lvfeed" checked> 나온 경험치사탕도 Lv100 안 된 포켓몬한테 나눠 먹이기</label></div>
       <div id="lvslots">${[0, 1, 2, 3, 4, 5].map(i => `<input class="lvm" list="${dl}" placeholder="${i + 1}번 포켓몬" style="width:100%;box-sizing:border-box;margin:2px 0">`).join('')}</div>
       <div style="margin:6px 0"><button id="lvrun">계산</button> <span id="lvmsg" style="font-size:12px"></span></div>
       <div id="lvout" style="font-size:13px"></div>`;
@@ -1558,7 +1559,8 @@ function setup() {
       const pristine = new Map(mons.map(m => [m, BASE.get(m.uid) || JSON.stringify(m)]));
       const dn = Date.now;
       const res = mons.map(m => { const o = JSON.parse(pristine.get(m)); return { m, o, start: o.level, at100: o.level >= 100 ? 0 : null, lvAt: [] }; });
-      let battles = 0, defeats = 0, money = 0, candy = 0, starf = 0, hours = 0, err = '';
+      let battles = 0, defeats = 0, money = 0, candy = 0, starf = 0, hours = 0, err = '', fed = 0;
+      const feed = !!(q('#lvfeed') || {}).checked;
       try {
         // 원래 상태(BASE)에서 시작
         mons.forEach(m => { const o = JSON.parse(pristine.get(m)); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); });
@@ -1576,7 +1578,17 @@ function setup() {
           hours += STEP;
           if (!sum || !sum.steps) { err = '시뮬이 안 돌았어'; break; }
           battles += sum.battles || 0; defeats += sum.defeats || 0; money += sum.money || 0;
-          for (const [k, n] of (sum.itemList || [])) { candy += (XPC[k] || 0) * n; if (k === 'starf-berry') starf += n; }
+          let pool = 0;
+          for (const [k, n] of (sum.itemList || [])) { let v = 0; if (/^exp-candy/.test(k)) { try { v = G.expCandyXp(k) || 0; } catch (e) { v = XPC[k] || 0; } } pool += v * n; candy += v * n; if (k === 'starf-berry') starf += n; }
+          if (feed && pool > 0) {
+            // 사탕 경험치를 Lv100 안 된 포켓몬한테 똑같이 나눠 먹이기 (남으면 다음 포켓몬한테)
+            for (let guard = 0; guard < 6 && pool > 1; guard++) {
+              const need = mons.map(m => S.mons.find(x => x.uid === m.uid) || m).filter(m => m.level < 100);
+              if (!need.length) break;
+              const each = pool / need.length; pool = 0;
+              for (const m of need) { const before = cum(m); G.gainXp(m, each); const used = cum(m) - before; pool += Math.max(0, each - used); fed += Math.min(each, used); }
+            }
+          }
           res.forEach(r => { const m = S.mons.find(x => x.uid === r.m.uid) || r.m; r.lv = m.level; r.lvAt.push(m.level); if (r.at100 == null && m.level >= 100) r.at100 = hours; });
           say(`⏳ ${hm(hours)} 지남… ${res.filter(r => r.o.level < 100).map(r => `${nm(r.o.id)} Lv${r.lv}`).join(', ')}`);
           await new Promise(r2 => setTimeout(r2, 0));
@@ -1595,7 +1607,7 @@ function setup() {
       const wr = battles ? (1 - defeats / battles) : 0;
       const perH = h => h ? `시간당 돈 ${Math.round(money / h / 1e4)}만${candy ? ` · 사탕 ${Math.round(candy / h / 1e5) / 10}백만 경험치어치` : ''}${starf ? ` · 스타열매 ${(starf / h).toFixed(1)}개` : ''}` : '';
       q('#lvout').innerHTML = `<div style="margin:4px 0"><b>${opts.find(o => o[0] === ch)?.[1] || ch + '챕터'}</b> · ${hm(hours)} 계산 · 전투 ${battles}번 중 패배 <b style="color:${defeats ? '#dc2626' : '#16a34a'}">${defeats}번</b> (승률 ${(wr * 100).toFixed(1)}%)</div>
-        <div style="font-size:12px;color:#555">${perH(hours)}</div>
+        <div style="font-size:12px;color:#555">${perH(hours)}${feed && candy ? ` · 사탕 먹임: ${Math.round(fed / 1e5) / 10}백만 경험치 (나머지는 다 키워서 남음)` : ''}</div>
         <table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:13px"><tr style="color:#666;font-size:12px"><td>포켓몬</td><td>지금</td><td>Lv100까지</td><td>1시간 뒤</td></tr>
         ${res.map(r => `<tr style="border-top:1px solid #e4defa"><td>${nm(r.o.id)}${r.o.shiny ? '★' : ''}</td><td>Lv${r.start}</td><td><b>${r.start >= 100 ? '이미 100' : r.at100 != null ? '약 ' + hm(r.at100) : `${hm(hours)} 넘게 (그때 Lv${r.lv})`}</b></td><td>${r.start >= 100 ? '-' : 'Lv' + (r.lvAt[1] ?? r.lvAt[0] ?? r.start)}</td></tr>`).join('')}</table>
         <div style="font-size:11px;color:#666;margin-top:4px">30분 단위로 계산해서 시간은 ±30분 오차가 있어 · 패배가 많으면 강한 포켓몬을 더 넣어줘 · 레벨이 오르면서 진화하는 포켓몬은 진화한 모습으로 계속 계산돼.</div>`;
