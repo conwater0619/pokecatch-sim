@@ -1,0 +1,374 @@
+(async () => {
+  const ID = 'pcsim';
+  const old = document.getElementById(ID);
+  if (old) { old.style.display = 'block'; return; }
+  const box = document.createElement('div');
+  box.id = ID;
+  box.style.cssText = 'position:fixed;top:8px;right:8px;width:min(480px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;background:#fff;color:#111;border:2px solid #4a6cf7;border-radius:10px;padding:12px;z-index:2147483647;font:13px/1.5 sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.25)';
+  document.body.appendChild(box);
+  const msg = h => { box.innerHTML = h; };
+
+  if (!/pokecatch-online\.app$/.test(location.hostname) || !/robots/.test(location.pathname)) {
+    msg('<b>포캐 시뮬</b><br>게임 화면에서는 실행하지 않아.<br>새 탭에서 <a href="https://pokecatch-online.app/robots.txt" style="color:#4a6cf7">pokecatch-online.app/robots.txt</a> 를 연 다음 북마크를 다시 눌러줘.');
+    return;
+  }
+
+  msg('<b>포캐 시뮬</b><br>⏳ 게임 코드 불러오는 중… (5초쯤)');
+  let A = window.__A;
+  if (!A) {
+    try {
+      const boot = await (await fetch('/boot.js')).text();
+      const bpath = (boot.match(/bundle\/app\.[0-9a-f]+\.js/) || [])[0];
+      const kourl = (boot.match(/ko:\["([^"]+)"\]/) || [])[1];
+      if (!bpath) throw new Error('번들 경로를 못 찾음');
+      let src = await (await fetch('/' + bpath)).text();
+      const kosrc = kourl ? await (await fetch(kourl)).text() : '';
+      // 저장·통신 차단
+      const noop = () => {};
+      Storage.prototype.setItem = noop; Storage.prototype.removeItem = noop; Storage.prototype.clear = noop;
+      window.fetch = () => Promise.reject(new Error('blocked'));
+      XMLHttpRequest.prototype.send = noop; XMLHttpRequest.prototype.open = noop;
+      window.WebSocket = class { send(){} close(){} addEventListener(){} };
+      navigator.sendBeacon = () => true;
+      window.BroadcastChannel = class { postMessage(){} close(){} addEventListener(){} set onmessage(v){} };
+      try { indexedDB.open = () => { throw new Error('blocked'); }; } catch (e) {}
+      window.open = () => null;
+      window.LANG_PICK = { pref: 'ko', lang: kosrc ? 'ko' : 'fr', LANGS: ['fr', 'ko'] };
+      if (kosrc) { try { (0, eval)(kosrc); } catch (e) {} }
+      const n0 = src.indexOf('a.TabLock=function(){');
+      const pj = 'function Jn(){if(Sr||So||o.inSandbox())return!0;';
+      if (n0 < 0 || !src.includes(pj)) throw new Error('게임 코드 구조가 바뀜');
+      src = src.slice(0, n0) + 'window.__A=a;' + src.slice(n0);
+      src = src.replace(pj, 'function Jn(){return!0;');
+      {const r1 = /(\w)\?!(\w+)\.eliteOpen\((\w+)\)\|\|!/; src = src.replace(r1, '$1?!');
+       const r2 = /a\.LegendZones\.shut\((\w+)\.zone\.id\)\|\|/; src = src.replace(r2, '');}
+      try { (0, eval)(src); } catch (e) {}
+      await new Promise(r => setTimeout(r, 2000));
+      A = window.__A;
+      if (!A || !A.Game || !A.Game.S) throw new Error('세이브를 못 읽음');
+    } catch (e) {
+      msg('<b>포캐 시뮬</b><br>❌ 실패: ' + e.message + '<br>게임 업데이트 때문일 수 있어. 탭 닫고 다시 해보거나 Claude한테 말해줘.');
+      return;
+    }
+  }
+  // 게임이 그린 화면 요소 숨기기
+  for (const el of [...document.body.children]) if (el !== box) el.style.display = 'none';
+
+  A.STORY.KALOS_PREVIEW = true;
+  const G = A.Game, S = G.S, st = A.Adventure.state;
+  // 처음 상태 원본 보관 (시뮬 후 항상 이걸로 되돌림)
+  window.__pcBase = window.__pcBase || new Map(G.ownedMons().map(m => [m.uid, JSON.stringify(m)]));
+  const BASE = window.__pcBase;
+  const LZ0 = A.LegendZones;
+  const REG = { kanto: '관동', johto: '성도', hoenn: '호연', sinnoh: '신오', unova: '하나', kalos: '칼로스' };
+  const zl = x => Array.isArray(x) ? x : Object.values(x || {});
+  const MEGA_IDS = [77191, 71501, 71502, 73801, 73811, 73821, 73831, 73841];
+  const BOSSES = (() => {
+    const out = MEGA_IDS.map(id => [id, '메가레이드 · ' + (G.DEX[id]?.name || id)]);
+    const seen = new Set(MEGA_IDS);
+    for (const z of [...zl(LZ0.ZONES), ...zl(LZ0.ROAM_ZONES)]) {
+      if (!z || z.noElite || seen.has(z.id)) continue; seen.add(z.id);
+      let f = z.id; try { f = LZ0.eliteFoe(z) || z.id; } catch (e) {}
+      out.push([z.id, (REG[z.region] || z.region || '') + ' · ' + (G.DEX[f]?.name || f)]);
+    }
+    for (const reg of ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos']) {
+      let open = true; try { open = LZ0.leagueOpen(reg); } catch (e) {}
+      if (open) out.push(['L:' + reg, '리그 · ' + REG[reg]]);
+    }
+    return out;
+  })();
+  const TASTE = { phys: { h: 'spa', n: 25, sw: {}, up: { atk: 25 } }, spec: { h: 'atk', n: 25, sw: {}, up: { spa: 25 } } };
+  const own = G.ownedMons().filter(m => G.DEX[m.id]);
+  const nm = id => G.DEX[id]?.name || ('#' + id);
+  const inBox = m => S.mons.some(x => x.uid === m.uid);
+  const label = m => { const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m)); return `${nm(o.id)}${o.shiny ? '★' : ''} L${o.level} R${o.rank || 0}${o.taste ? ' 맛' : ''}${inBox(m) ? '' : ' (박스밖)'} ·${o.uid.slice(-4)}`; };
+  const byLabel = new Map(own.map(m => [label(m), m]));
+  const sorted = [...own].sort((a, b) => (b.rank || 0) - (a.rank || 0) || (b.shiny ? 1 : 0) - (a.shiny ? 1 : 0) || b.level - a.level);
+  const pick = (id, sh) => { const c = own.filter(m => m.id === id); const m = c.find(x => !!x.shiny === sh) || c[0]; return m ? label(m) : ''; };
+  const PRESETS = {
+    '니드킹팀': [[376, true], [530, false], [34, true], [598, true], [208, false], [462, true]],
+    '강철팀': [[530, false], [376, true], [462, true], [601, true], [598, true], [395, true]],
+  };
+
+  const sel = (opts, cls) => `<select class="${cls}" style="font-size:12px">${opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>`;
+  const rankOpts = [['', '랭크 그대로'], ...[0, 1, 2, 3, 4, 5].map(r => [r, 'R' + r])];
+  const tasteOpts = [['', '맛 그대로'], ['none', '맛 없음'], ['phys', '물리 +20%'], ['spec', '특수 +20%']];
+  box.innerHTML = `
+  <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:15px">포캐 엘리트 시뮬</b> <span style="font-size:11px;color:#666">(전설 ${BOSSES.length}종)</span><span id="pcx" style="cursor:pointer;font-size:18px">✕</span></div>
+  <div style="color:#666;font-size:11px">실제 게임 전투엔진 · 저장/통신 차단됨 · 세이브 안 바뀜</div>
+  <div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap">
+    ${sel(BOSSES.map(([v, t]) => [v, t]), 'pcboss')}
+    ${sel([1, 2, 3, 4, 5].map(k => [k, '엘리트 ' + ['I', 'II', 'III', 'IV', 'V'][k - 1]]), 'pctier')}
+    ${sel([[30, '30판'], [60, '60판'], [100, '100판'], [200, '200판']], 'pcn')}
+    <label><input type="checkbox" class="pclv" checked> 레벨100</label>
+  </div>
+  <div style="margin-bottom:6px">팀 불러오기:
+    ${Object.keys(PRESETS).map(k => `<button class="pcpre" data-k="${k}">${k}</button>`).join(' ')}
+    <button class="pcpre" data-k="__cur">지금 내 팀</button>
+  </div>
+  <datalist id="pcdl">${sorted.map(m => `<option value="${label(m)}">`).join('')}</datalist>
+  ${[0, 1, 2, 3, 4, 5].map(i => `<div style="display:flex;flex-wrap:wrap;gap:4px;margin:4px 0"><input class="pcm" list="pcdl" placeholder="${i + 1}번 (이름 입력해서 검색)" style="flex:1 1 100%;font-size:14px;min-width:0">${sel(rankOpts, 'pcr')}${sel(tasteOpts, 'pct')}<label title="추천할 때 고정" style="font-size:12px"><input type="checkbox" class="pcpin">📌</label></div>`).join('')}
+  <div style="margin:6px 0;padding:8px;background:#f1f4ff;border-radius:8px"><b>자동 추천</b> <select id="pcrmode" style="font-size:12px"><option value="tier">랭크=단계로 가정</option><option value="cur">지금 랭크 그대로</option></select> <select id="pcrq" style="font-size:12px"><option value="6">빠르게</option><option value="10" selected>보통</option><option value="16">꼼꼼히</option></select> <button id="pcrec">추천 찾기</button><div style="font-size:11px;color:#666">📌 체크한 칸은 고정하고 나머지 자리를 찾아줘 · 전설 1·메가 1 규칙 적용 · 맛 없는 포켓몬은 +20% 맛으로 가정</div><div id="pcrecmsg" style="font-size:12px"></div><div id="pcrecout"></div></div>
+  <div style="margin:8px 0"><button id="pcrun" style="background:#4a6cf7;color:#fff;border:0;border-radius:6px;padding:6px 16px;font-size:14px;cursor:pointer">시뮬 돌리기</button> <span id="pcprog"></span></div>
+  <div id="pcres"></div>`;
+  const $ = s => box.querySelector(s), $$ = s => [...box.querySelectorAll(s)];
+  $('#pcx').onclick = () => { box.style.display = 'none'; };
+  const setTeam = labels => $$('.pcm').forEach((inp, i) => { inp.value = labels[i] || ''; });
+  $$('.pcpre').forEach(b => b.onclick = () => {
+    if (b.dataset.k === '__cur') setTeam((S.team || []).map(u => own.find(m => m.uid === u)).filter(Boolean).map(label));
+    else setTeam(PRESETS[b.dataset.k].map(([id, sh]) => pick(id, sh)));
+  });
+  setTeam(PRESETS['니드킹팀'].map(([id, sh]) => pick(id, sh)));
+
+  const isLeague = b => String(b).startsWith('L:');
+  const parseBoss = v => isLeague(v) ? v : +v;
+  const leagueFoes = reg => {
+    const keep = S.eliteLeague && S.eliteLeague[reg];
+    S.eliteLeague = S.eliteLeague || {};
+    S.eliteLeague[reg] = { ...(keep || {}), t: 0 };
+    st.zone = null; st.battle = null; st.league = null;
+    let foes = [];
+    try { if (A.Adventure.startLeague(reg, 1)) foes = (st.nodes || []).filter(n => n.type === 'gym').flatMap(n => ((n.gym || {}).team || []).map(x => x[0])); } catch (e) {}
+    st.league = null; st.battle = null;
+    if (keep === undefined) delete S.eliteLeague[reg]; else S.eliteLeague[reg] = keep;
+    return foes;
+  };
+  // 한 판: 1=승리, 0~0.9=패배(보스 체력을 얼마나 깎았나), null=시작 실패
+  const runBattle = (B, tier) => {
+    const uids = (S.team || []).slice();
+    st.zone = null; st.battle = null; st.league = null;
+    if (isLeague(B)) {
+      const reg = B.slice(2);
+      S.eliteLeague = S.eliteLeague || {};
+      const keep = S.eliteLeague[reg];
+      S.eliteLeague[reg] = { ...(keep || {}), t: tier - 1 };
+      let ok = false;
+      try { ok = A.Adventure.startLeague(reg, tier); } catch (e) {}
+      let r = null;
+      if (ok) {
+        S.road = uids.slice(); S.team = uids.slice(); st.league.team = uids.slice(); G.healTeam();
+        const need = (st.nodes || []).filter(n => n.type === 'gym').length || 5;
+        let v = 0, done = false;
+        for (let i = 0; i < 600000 && !done; i++) {
+          for (const e of (A.Adventure.step() || [])) {
+            if (e.type === 'victory') v++;
+            if (e.type === 'defeat') { done = true; break; }
+          }
+          if (!st.league || v >= need) done = true;
+        }
+        r = v >= need ? 1 : v / need * 0.9;
+      }
+      st.league = null; st.battle = null; S.team = uids;
+      if (keep === undefined) delete S.eliteLeague[reg]; else S.eliteLeague[reg] = keep;
+      return r;
+    }
+    S.elite = S.elite || {};
+    S.elite[B] = { mc: { caught: true }, t: tier - 1 };
+    if (!A.Adventure.startZone(B, tier)) return null;
+    let frac = 0;
+    for (let i = 0; i < 200000; i++) {
+      for (const e of (A.Adventure.step() || [])) {
+        if (e.type === 'meter') { const d = (e.rows || []).reduce((a, r) => a + (r.dealt || 0), 0); frac = e.bossHp ? Math.min(1, d / e.bossHp) : 0; }
+        if (e.type === 'fled') return frac * 0.9;
+        if (e.type === 'victory') return 1;
+      }
+    }
+    return 0;
+  };
+  const battle = (B, tier) => { const r = runBattle(B, tier); return r === null ? null : r === 1; };
+
+  const ROOT = box;
+  // ===== 자동 추천 =====
+  const REC = (() => {
+    const q = s => [...ROOT.querySelectorAll(s)];
+    const LZ = A.LegendZones;
+    const isLeg = id => { const d = G.DEX[id] || {}; return !!(d.legendary || d.mythical) || G.tierIndex(id) >= 3; };
+    const isMega = id => !!(G.DEX[id] || {}).mega;
+    const best = new Map();  // 종마다 제일 좋은 개체 1마리
+    for (const m of own) {
+      const o = JSON.parse(BASE.get(m.uid));
+      const k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level;
+      const cur = best.get(o.id);
+      if (!cur || k > cur.k) best.set(o.id, { m, k });
+    }
+    const prep = (m, tier, rankMode) => {
+      const o = JSON.parse(BASE.get(m.uid));
+      for (const k of Object.keys(m)) delete m[k];
+      Object.assign(m, o);
+      if (rankMode === 'tier' && (m.rank || 0) < tier) m.rank = tier;
+      if (!m.taste) { const s = G.statsOf(m); m.taste = s.atk >= s.spa ? TASTE.phys : TASTE.spec; }
+      if (m.level < 100) m.level = 100;
+    };
+    const unprep = m => { const o = JSON.parse(BASE.get(m.uid)); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); };
+    const fight = (B, tier) => runBattle(B, tier);
+    const ok = team => team.filter(m => isLeg(m.id)).length <= 1 && team.filter(m => isMega(m.id)).length <= 1;
+    const key = team => team.map(m => m.uid).sort().join(',');
+
+    return async (BOSS, tier, rankMode, Q, fixed, say) => {
+      let foes;
+      if (isLeague(BOSS)) foes = leagueFoes(BOSS.slice(2)).map(id => ({ id, level: 100, boss: false }));
+      else { let fid = BOSS; try { fid = LZ.eliteFoe(LZ.get(BOSS)) || BOSS; } catch (e) {} foes = [{ id: fid, level: 100, boss: true }]; }
+      if (!foes.length) return { err: '상대 정보를 못 읽었어' };
+      // 1) 후보: 상성·화력 점수(게임 자체 계산) 상위 + 게임 공략 추천 + 고정
+      const scored = [];
+      for (const { m } of best.values()) {
+        prep(m, tier, rankMode);
+        let v = 0; for (const foe of foes) { try { v += A.Adventure.counterValue(m, foe) || 0; } catch (e) {} } v /= foes.length;
+        unprep(m);
+        scored.push({ m, v });
+      }
+      scored.sort((a, b) => b.v - a.v);
+      let tipArr = isLeague(BOSS) ? [] : ((LZ.get(BOSS) || {}).tips || []); if (!tipArr.length && !isLeague(BOSS)) { try { tipArr = (LZ.eliteTips(BOSS) || []).map(x => typeof x === 'object' ? x.id : x); } catch (e) {} }
+      const tips = new Set(tipArr.filter(x => typeof x === 'number'));
+      const pool = [];
+      const addP = m => { if (m && !pool.includes(m)) pool.push(m); };
+      fixed.forEach(addP);
+      scored.filter(x => tips.has(x.m.id)).forEach(x => addP(x.m));
+      const PMAX = isLeague(BOSS) ? 16 : 22;
+      for (const x of scored) { if (pool.length >= PMAX) break; addP(x.m); }
+      const outBox = pool.filter(m => !S.mons.includes(m));
+      outBox.forEach(m => S.mons.push(m));
+      const origTeam = S.team;
+      const cache = new Map();
+      let evals = 0;
+      const evalTeam = async (team, n) => {
+        const k = key(team) + '|' + n;
+        if (cache.has(k)) return cache.get(k);
+        team.forEach(m => prep(m, tier, rankMode));
+        S.team = team.map(m => m.uid);
+        let sc = 0, w = 0;
+        for (let b = 0; b < n; b++) { G.healTeam(); team.forEach(m => prep(m, tier, rankMode)); const r = fight(BOSS, tier); if (r === null) { sc = -1; break; } sc += r; if (r === 1) w++; }
+        team.forEach(unprep);
+        const res = { team: team.slice(), sc: sc / n, w, n };
+        cache.set(k, res);
+        evals++;
+        if (evals % 2 === 0) await new Promise(r => setTimeout(r, 0));
+        return res;
+      };
+      try {
+        // 2) 시작 팀: 고정 + 점수 순 (전설·메가 1마리 규칙)
+        let team = fixed.slice(0, 6);
+        for (const x of scored) { if (team.length >= 6) break; if (!pool.includes(x.m) || team.includes(x.m)) continue; if (ok([...team, x.m])) team.push(x.m); }
+        let cur = await evalTeam(team, Q);
+        if (cur.sc < 0) return { err: '전투 시작 실패' };
+        // 3) 한 칸씩 바꿔보기
+        for (let pass = 0; pass < (isLeague(BOSS) ? 2 : 3); pass++) {
+          let improved = false;
+          for (let i = 0; i < team.length; i++) {
+            if (fixed.includes(team[i])) continue;
+            for (const c of pool) {
+              if (team.includes(c)) continue;
+              const t2 = team.slice(); t2[i] = c;
+              if (!ok(t2)) continue;
+              const r = await evalTeam(t2, Q);
+              if (r.sc > cur.sc + 1e-9) { team = t2; cur = r; improved = true; }
+              say(`🔍 조합 ${evals}개 확인… 지금 최고 ${Math.round(cur.w / cur.n * 100)}%`);
+            }
+          }
+          if (!improved) break;
+        }
+        // 4) 상위 3개를 더 많이 돌려서 확정
+        const tops = [...cache.values()].filter(r => r.n === Q).sort((a, b) => b.sc - a.sc);
+        const uniq = []; const seen = new Set();
+        for (const r of tops) { const k = key(r.team); if (seen.has(k)) continue; seen.add(k); uniq.push(r); if (uniq.length >= 3) break; }
+        const finals = [];
+        for (const r of uniq) { say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); finals.push(await evalTeam(r.team, Math.max(30, Q * 4))); }
+        finals.sort((a, b) => b.sc - a.sc);
+        return { finals, evals };
+      } finally {
+        S.team = origTeam; st.zone = null; st.battle = null;
+        pool.forEach(unprep);
+        outBox.forEach(m => { const j = S.mons.indexOf(m); if (j >= 0) S.mons.splice(j, 1); });
+      }
+    };
+  })();
+  const recUI = () => {
+    const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
+    let recBusy = false;
+    q('#pcrec').onclick = async () => {
+      if (recBusy) return;
+      const BOSS = parseBoss(q('.pcboss,#boss').value), tier = +q('.pctier,#tier').value;
+      const rankMode = q('#pcrmode').value, Q = +q('#pcrq').value;
+      const fixed = qa('.pcm').map((inp, i) => qa('.pcpin')[i].checked ? byLabel.get(inp.value.trim()) : null).filter(Boolean);
+      recBusy = true; q('#pcrec').disabled = true;
+      const out = q('#pcrecout'); out.innerHTML = '';
+      const say = t => { q('#pcrecmsg').textContent = t; };
+      say('⏳ 후보 고르는 중…');
+      if (!isLeague(BOSS)) { try { history.replaceState(null, '', location.pathname + '?megaraid=' + BOSS); } catch (e) {} }
+      if (typeof BOSS_NOW !== 'undefined') BOSS_NOW = BOSS;
+      let res;
+      try { res = await REC(BOSS, tier, rankMode, Q, fixed, say); } catch (e) { res = { err: String(e).slice(0, 80) }; }
+      recBusy = false; q('#pcrec').disabled = false;
+      if (res.err) { say('❌ ' + res.err); return; }
+      say(`✅ 조합 ${res.evals}개 확인 완료`);
+      out.innerHTML = res.finals.map((r, i) => {
+        const names = r.team.map(m => { const o = JSON.parse(BASE.get(m.uid)); return `${nm(o.id)}${o.shiny ? '★' : ''}`; }).join(' · ');
+        const pct = Math.round(r.w / r.n * 100);
+        return `<div style="border-top:1px solid #ddd;padding:6px 0"><b style="font-size:16px;color:${pct >= 80 ? '#16a34a' : pct >= 40 ? '#d97706' : '#dc2626'}">${pct}%</b> <span style="color:#666;font-size:12px">(${r.w}/${r.n})</span> <button data-i="${i}" class="pcuse">이 팀 넣기</button><br><span style="font-size:13px">${names}</span></div>`;
+      }).join('');
+      qa('.pcuse').forEach(b => b.onclick = () => {
+        const r = res.finals[+b.dataset.i];
+        const ins = qa('.pcm'), rs = qa('.pcr'), ts = qa('.pct'), ps = qa('.pcpin');
+        ins.forEach((inp, i) => {
+          const m = r.team[i];
+          inp.value = m ? label(m) : '';
+          ps[i].checked = false;
+          if (!m) return;
+          const o = JSON.parse(BASE.get(m.uid));
+          rs[i].value = rankMode === 'tier' && (o.rank || 0) < tier ? String(tier) : '';
+          ts[i].value = '';
+        });
+        r.team.forEach((m, i) => {
+          const o = JSON.parse(BASE.get(m.uid));
+          if (!o.taste) { const s = G.statsOf(o); ts[i].value = s.atk >= s.spa ? 'phys' : 'spec'; }
+        });
+      });
+    };
+  };
+  recUI();
+
+  let busy = false;
+  $('#pcrun').onclick = async () => {
+    if (busy) return;
+    const BOSS = parseBoss($('.pcboss').value), tier = +$('.pctier').value, N = +$('.pcn').value, lv = $('.pclv').checked;
+    const rows = $$('.pcm').map((inp, i) => ({ m: byLabel.get(inp.value.trim()), raw: inp.value.trim(), r: $$('.pcr')[i].value, t: $$('.pct')[i].value })).filter(x => x.raw);
+    const bad = rows.filter(x => !x.m);
+    if (!rows.length || bad.length) { $('#pcprog').textContent = '❌ 목록에서 골라줘: ' + (bad.map(x => x.raw).join(', ') || '팀이 비었어'); return; }
+    busy = true;
+    if (!isLeague(BOSS)) { try { history.replaceState(null, '', location.pathname + '?megaraid=' + BOSS); } catch (e) {} }
+    const mons = rows.map(x => x.m);
+    const added = mons.filter(m => !inBox(m));
+    added.forEach(m => S.mons.push(m));  // 키우미집·지하에 있는 포켓몬도 시뮬에선 싸우게
+    const snap = mons.map(m => BASE.get(m.uid) || JSON.stringify(m));
+    const reset = () => mons.forEach((m, i) => { const o = JSON.parse(snap[i]); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); });
+    const restore = () => mons.forEach((m, i) => {
+      const o = JSON.parse(snap[i]); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o);
+      const x = rows[i];
+      if (x.r !== '') m.rank = +x.r;
+      if (x.t === 'none') delete m.taste; else if (x.t) m.taste = TASTE[x.t];
+      if (lv && m.level < 100) m.level = 100;
+    });
+    const origTeam = S.team;
+    S.team = mons.map(m => m.uid);
+    let w = 0, n = 0, err = '';
+    for (let b = 0; b < N; b++) {
+      restore(); G.healTeam();
+      let r;
+      try { r = battle(BOSS, tier); } catch (e) { err = String(e).slice(0, 80); break; }
+      if (r === null) { err = '시작 실패'; break; }
+      n++; if (r) w++;
+      if (b % 3 === 2) { $('#pcprog').textContent = `⏳ ${n}/${N}판… 지금까지 ${Math.round(w / n * 100)}%`; await new Promise(res => setTimeout(res, 0)); }
+    }
+    reset(); st.zone = null; st.battle = null; S.team = origTeam;
+    for (const m of added) { const j = S.mons.indexOf(m); if (j >= 0) S.mons.splice(j, 1); }
+    busy = false;
+    $('#pcprog').textContent = err ? '❌ ' + err : '✅ 완료';
+    if (!n) return;
+    const desc = rows.map((x, i) => `${nm(mons[i].id)}${mons[i].shiny ? '★' : ''} R${x.r !== '' ? x.r : (mons[i].rank || 0)}${x.t === 'phys' ? '물' : x.t === 'spec' ? '특' : ''}`).join(' · ');
+    const pct = Math.round(w / n * 100);
+    const div = document.createElement('div');
+    div.style.cssText = 'border-top:1px solid #ddd;padding:6px 0';
+    div.innerHTML = `<b style="font-size:16px;color:${pct >= 80 ? '#16a34a' : pct >= 40 ? '#d97706' : '#dc2626'}">${pct}%</b> <span style="color:#666">(${w}승 ${n - w}패)</span> · ${BOSSES.find(b => String(b[0]) === String(BOSS))[1]} 엘리트 ${['I', 'II', 'III', 'IV', 'V'][tier - 1]}<br><span style="font-size:12px">${desc}</span>`;
+    $('#pcres').prepend(div);
+  };
+})();
