@@ -1018,9 +1018,9 @@ function setup() {
         <div style="font-size:11px;color:#666;margin:4px 0">지금 주로 쓰는 기술 → ${usedLine}</div>
         <div style="font-size:13px;margin:4px 0">${good.length ? `👉 추천: ${good.slice(0, 3).map(v => `${nm(JSON.parse(snap[v.i]).id)} ${v.what.replace(/<[^>]+>/g, '')}`).join(' / ')}` : '👉 잠가서 확실히 좋아지는 건 없어. 게임이 고르는 기술 그대로 쓰면 돼.'}</div>
         ${res.map(v => { const o = JSON.parse(snap[v.i]); const d = Math.round((v.p - base.w) * 100); const p = Math.round(v.p * 100);
-          return `<div style="margin:6px 0"><div style="font-size:13px"><b>${nm(o.id)}${o.shiny ? '★' : ''}</b> ${v.what} → 승률 <b>${p}%</b> <span style="color:${d > 0 ? '#16a34a' : d < 0 ? '#dc2626' : '#666'}">(${d > 0 ? '+' : ''}${d}%p)</span> <span style="font-size:11px;color:#666">대신 쓴 기술: ${v.now.join(', ') || '-'}</span> <button class="pcbanuse" data-i="${v.i}" data-b="${v.ban.join(',')}" style="font-size:11px;padding:1px 6px">이걸로 설정</button></div>
+          return `<div style="margin:6px 0"><div style="font-size:13px"><b>${nm(o.id)}${o.shiny ? '★' : ''}</b> ${v.what} → 승률 <b>${p}%</b> <span style="color:${d > 0 ? '#16a34a' : d < 0 ? '#dc2626' : '#666'}">(${d > 0 ? '+' : ''}${d}%p)</span> · 진행도 ${Math.round((v.sc - base.sc) * 100) > 0 ? '+' : ''}${Math.round((v.sc - base.sc) * 100)} <span style="font-size:11px;color:#666">대신 쓴 기술: ${v.now.join(', ') || '-'}</span> <button class="pcbanuse" data-i="${v.i}" data-b="${v.ban.join(',')}" style="font-size:11px;padding:1px 6px">이걸로 설정</button></div>
           <div style="height:6px;background:#eef1fb;border-radius:3px"><div style="height:6px;width:${Math.max(p, 2)}%;background:${d > 0 ? '#4a6cf7' : '#c7cbe0'};border-radius:3px"></div></div></div>`; }).join('')}
-        <div style="font-size:11px;color:#666">±5%p 정도는 운 차이일 수 있어 · [이걸로 설정]을 누르면 그 칸의 기술 잠금에 바로 들어가 (게임 안 잠금은 직접 바꿔줘).</div></div>`;
+        <div style="font-size:11px;color:#666">진행도 = 보스를 얼마나 몰아붙였는지(승률이 0%끼리일 때 비교용) · ±5%p 정도는 운 차이일 수 있어 · [이걸로 설정]을 누르면 그 칸의 기술 잠금에 바로 들어가 (게임 안 잠금은 직접 바꿔줘).</div></div>`;
       out.querySelectorAll('.pcbanuse').forEach(b2 => b2.onclick = () => {
         const i = +b2.dataset.i; const si = rows[i].si; const ban = b2.dataset.b ? b2.dataset.b.split(',') : [];
         window.__pcBan = window.__pcBan || {}; window.__pcBan[si] = { uid: mons[i].uid, ban };
