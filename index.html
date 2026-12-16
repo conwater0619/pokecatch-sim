@@ -1354,7 +1354,7 @@ function setup() {
         if (got + cum * s.bet >= goal) { let c2 = 0; for (let j = 1; j <= k; j++) { c2 += s.r[s.pos + j - 1].tot; if (got + c2 * s.bet >= goal) { k = j; cum = c2; break; } } }
         const cost = 2500 * s.bet * k, gain = cum * s.bet;
         const bigs = s.r.slice(s.pos, s.pos + k).map((x, i) => x.big === 'seven' || x.big === 'bar' ? `${i + 1}판째 ${SYM[x.big]}` : '').filter(Boolean);
-        plan.push({ s, from: s.pos, k, cost, gain, e: best.e, bigs });
+        plan.push({ s, from: s.pos, k, cost, gain, e: cum / k, bigs });
         s.pos += k; left -= cost; got += gain;
       }
       const avg5 = (() => { let t = 0; for (let a = 0; a < LE; a++) for (let b = 0; b < LE; b++) for (let c = 0; c < LE; c++) { const g = [a, b, c].map((p, r) => [0, 1, 2].map(x => REELS[r][md(p + x, LE)])); for (const L of LINES) { const x = L.map((tt, kk) => g[kk][tt]); if (x[0] === x[1] && x[1] === x[2]) t += PAY[x[0]]; else if (x[0] === 'berry' && x[1] === 'berry') t += 2; else if (x[0] === 'koki' && x[1] === 'koki') t += 1; } } return t / LE ** 3; })();
