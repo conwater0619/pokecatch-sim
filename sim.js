@@ -1435,7 +1435,8 @@
     const REGN = ['관동', '성도', '호연', '신오', '하나', '칼로스'];
     const champ = CH.map((c, i) => [i, tt(c.name)]).filter(([i, n]) => /리그 챔피언|^챔피언$/.test(n));
     const opts = [];
-    champ.forEach(([i], k) => opts.push([i, `${REGN[k] || ''} 리그 챔피언 (${i + 1}챕터)`]));
+    const RK = { kanto: '관동', johto: '성도', hoenn: '호연', sinnoh: '신오', unova: '하나', kalos: '칼로스' };
+    champ.forEach(([i], k) => { let r = ''; try { r = RK[(A.STORY.regionOf(i) || {}).key] || ''; } catch (e) {} opts.push([i, `${r || REGN[k] || ''} 리그 챔피언 (${i + 1}챕터)`]); });
     const gh = CH.findIndex(c => /자이언트홀/.test(tt(c.name)));
     if (gh >= 0) opts.push([gh, `자이언트홀 (${gh + 1}챕터)`]);
     const dl = q('#pcdl') ? 'pcdl' : 'mons';
