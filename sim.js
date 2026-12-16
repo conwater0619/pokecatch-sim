@@ -111,7 +111,7 @@
   </div>
   <datalist id="pcdl">${sorted.map(m => `<option value="${label(m)}">`).join('')}</datalist>
   ${[0, 1, 2, 3, 4, 5].map(i => `<div style="display:flex;flex-wrap:wrap;gap:4px;margin:4px 0"><input class="pcm" list="pcdl" placeholder="${i + 1}번 (이름 입력해서 검색)" style="flex:1 1 100%;font-size:14px;min-width:0">${sel(rankOpts, 'pcr')}${sel(tasteOpts, 'pct')}<label title="추천할 때 고정" style="font-size:12px"><input type="checkbox" class="pcpin">📌</label></div>`).join('')}
-  <div style="margin:6px 0;padding:8px;background:#f1f4ff;border-radius:8px"><b>자동 추천</b> <select id="pcrmode" style="font-size:12px"><option value="tier">랭크=단계로 가정</option><option value="cur">지금 랭크 그대로</option></select> <select id="pcrq" style="font-size:12px"><option value="6">빠르게</option><option value="10" selected>보통</option><option value="16">꼼꼼히</option></select> <button id="pcrec">추천 찾기</button><div style="font-size:11px;color:#666">📌 체크한 칸은 고정하고 나머지 자리를 찾아줘 · 전설 1·메가 1 규칙 적용 · 맛 없는 포켓몬은 +20% 맛으로 가정</div><div id="pcrecmsg" style="font-size:12px"></div><div id="pcrecout"></div></div>
+  <div style="margin:6px 0;padding:8px;background:#f1f4ff;border-radius:8px"><b>자동 추천</b> <select id="pcrmode" style="font-size:12px"><option value="tier">랭크=단계·Lv100·맛 가정</option><option value="cur">지금 상태 그대로(랭크·레벨·맛)</option></select> <select id="pcrq" style="font-size:12px"><option value="6">빠르게</option><option value="10" selected>보통</option><option value="16">꼼꼼히</option></select> <button id="pcrec">추천 찾기</button><div style="font-size:11px;color:#666">📌 체크한 칸은 고정하고 나머지 자리를 찾아줘 · 전설 1·메가 1 규칙 적용 · 맛 없는 포켓몬은 +20% 맛으로 가정</div><div id="pcrecmsg" style="font-size:12px"></div><div id="pcrecout"></div></div>
   <div style="margin:8px 0"><button id="pcrun" style="background:#4a6cf7;color:#fff;border:0;border-radius:6px;padding:6px 16px;font-size:14px;cursor:pointer">시뮬 돌리기</button> <span id="pcprog"></span></div>
   <div id="pcres"></div>`;
   const $ = s => box.querySelector(s), $$ = s => [...box.querySelectorAll(s)];
@@ -205,7 +205,8 @@
       const o = JSON.parse(BASE.get(m.uid));
       for (const k of Object.keys(m)) delete m[k];
       Object.assign(m, o);
-      if (rankMode === 'tier' && (m.rank || 0) < tier) m.rank = tier;
+      if (rankMode !== 'tier') return;  // 지금 상태 그대로
+      if ((m.rank || 0) < tier) m.rank = tier;
       if (!m.taste) { const s = G.statsOf(m); m.taste = s.atk >= s.spa ? TASTE.phys : TASTE.spec; }
       if (m.level < 100) m.level = 100;
     };
@@ -328,10 +329,11 @@
           rs[i].value = rankMode === 'tier' && (o.rank || 0) < tier ? String(tier) : '';
           ts[i].value = '';
         });
-        r.team.forEach((m, i) => {
+        if (rankMode === 'tier') r.team.forEach((m, i) => {
           const o = JSON.parse(BASE.get(m.uid));
           if (!o.taste) { const s = G.statsOf(o); ts[i].value = s.atk >= s.spa ? 'phys' : 'spec'; }
         });
+        const lvc = q('.pclv'); if (lvc) lvc.checked = rankMode === 'tier';
       });
     };
   };
