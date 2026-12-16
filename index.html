@@ -1146,7 +1146,7 @@ function setup() {
       <div id="rtout"></div>`;
     host.appendChild(w);
     const getFetch = () => { try { const f = document.createElement('iframe'); f.style.display = 'none'; document.body.appendChild(f); return f.contentWindow.fetch.bind(f.contentWindow); } catch (e) { return window.fetch; } };
-    const ownBest = id => { const c = own.filter(m => m.id === id); if (!c.length) return null; return c.sort((a, b) => { const x = JSON.parse(BASE.get(a.uid) || '{}'), y = JSON.parse(BASE.get(b.uid) || '{}'); return ((y.rank || 0) - (x.rank || 0)) || ((y.shiny ? 1 : 0) - (x.shiny ? 1 : 0)) || ((y.level || 0) - (x.level || 0)); })[0]; };
+    const ownBest = id => { const c = own.filter(m => m.id === id); if (!c.length) return null; return c.sort((a, b) => { const x = JSON.parse(BASE.get(a.uid) || '{}'), y = JSON.parse(BASE.get(b.uid) || '{}'); return (((y.level || 0) >= 90) - ((x.level || 0) >= 90)) || ((y.rank || 0) - (x.rank || 0)) || ((y.shiny ? 1 : 0) - (x.shiny ? 1 : 0)) || ((y.level || 0) - (x.level || 0)); })[0]; };
     const base = m => JSON.parse(BASE.get(m.uid) || JSON.stringify(m));
     const prep = (m, b) => {
       const o = base(m); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o);
