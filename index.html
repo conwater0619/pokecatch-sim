@@ -231,6 +231,7 @@ function setup() {
         let v = 0, done = false;
         for (let i = 0; i < 600000 && !done; i++) {
           for (const e of (A.Adventure.step() || [])) {
+            if (window.__pcEv) window.__pcEv(e);
             if (e.type === 'victory') v++;
             if (e.type === 'defeat') { done = true; break; }
           }
@@ -248,6 +249,7 @@ function setup() {
     let frac = 0;
     for (let i = 0; i < 200000; i++) {
       for (const e of (A.Adventure.step() || [])) {
+        if (window.__pcEv) window.__pcEv(e);
         if (e.type === 'meter') { const d = (e.rows || []).reduce((a, r) => a + (r.dealt || 0), 0); frac = e.bossHp ? Math.min(1, d / e.bossHp) : 0; }
         if (e.type === 'fled') return frac * 0.9;
         if (e.type === 'victory') return 1;
@@ -939,6 +941,92 @@ function setup() {
           return `<div style="margin:6px 0"><div style="font-size:13px"><b>${nm(o.id)}${o.shiny ? '★' : ''}</b> ${v.what} → 승률 <b>${p}%</b> <span style="color:${d > 0 ? '#16a34a' : d < 0 ? '#dc2626' : '#666'}">(${d > 0 ? '+' : ''}${d}%p)</span> · 진행도 ${g > 0 ? '+' : ''}${g}<span style="font-size:11px;color:#666">${cost(v)}</span></div>
           <div style="height:6px;background:#eef1fb;border-radius:3px"><div style="height:6px;width:${Math.max(p, 2)}%;background:${d > 0 ? '#4a6cf7' : g > 0 ? '#9fb0f5' : '#c7cbe0'};border-radius:3px"></div></div></div>`; }).join('')}
         <div style="font-size:11px;color:#666">진행도 = 이기기 전까지 보스(리그는 상대)를 얼마나 몰아붙였는지. 승률이 둘 다 0%일 때 어느 쪽이 더 가까운지 비교용 · ±5%p 정도는 운 차이일 수 있어.</div></div>`;
+      busy = false; btn.disabled = false;
+    };
+  })();
+
+  // ===== 기술 잠금 추천 =====
+  (() => {
+    const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
+    const invBtn = q('#pcinvbtn'); if (!invBtn) return;
+    const btn = document.createElement('button');
+    btn.id = 'pcbanbtn'; btn.textContent = '🔒 기술 잠금 추천';
+    invBtn.after(' ', btn);
+    const out = document.createElement('div'); out.id = 'pcbanrec';
+    (q('#pcinv') || q('#pcres') || q('#results')).before(out);
+    const mvName = k => (A.MOVES[k] && A.MOVES[k].name) || k;
+    let busy = false;
+    btn.onclick = async () => {
+      if (busy) return;
+      const bossSel = q('.pcboss') || q('#boss'), tierSel = q('.pctier') || q('#tier'), nSel = q('.pcn') || q('#runs'), lvc = q('.pclv') || q('#lv100');
+      const BOSS = parseBoss(bossSel.value), tier = +tierSel.value, N = MOBILE ? Math.min(20, +nSel.value) : Math.max(30, +nSel.value), lv = lvc.checked;
+      const rows = qa('.pcm').map((inp, i) => ({ si: i, raw: inp.value.trim(), m: byLabel.get(inp.value.trim()), r: qa('.pcr')[i].value, t: qa('.pct')[i].value })).filter(x => x.raw);
+      if (!rows.length || rows.some(x => !x.m)) { out.innerHTML = '<p>❌ 팀 칸을 목록에서 채워줘</p>'; return; }
+      busy = true; btn.disabled = true; window.__pcStop = false;
+      if (!isLeague(BOSS)) { try { history.replaceState(null, '', location.pathname + '?megaraid=' + BOSS); } catch (e) {} }
+      if (typeof BOSS_NOW !== 'undefined') BOSS_NOW = BOSS;
+      const mons = rows.map(x => x.m);
+      const added = mons.filter(m => !S.mons.includes(m)); added.forEach(m => S.mons.push(m));
+      const snap = mons.map(m => BASE.get(m.uid) || JSON.stringify(m));
+      const origTeam = S.team;
+      const curBan = i => { const bo = window.__pcBan && window.__pcBan[rows[i].si]; const o = JSON.parse(snap[i]); return (bo && bo.uid === mons[i].uid) ? bo.ban.slice() : (o.ban || []).slice(); };
+      const apply = ov => mons.forEach((m, i) => {
+        const o = JSON.parse(snap[i]); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o);
+        const x = rows[i];
+        m.rank = x.r !== '' ? +x.r : (o.rank || 0);
+        const tt = x.t === 'none' ? null : (x.t ? TASTE[x.t] : o.taste || null); if (tt) m.taste = tt; else delete m.taste;
+        m.level = lv ? Math.max(100, o.level) : o.level;
+        m.ban = ov && ov.i === i ? ov.ban.slice() : curBan(i);
+      });
+      // 판마다 어떤 기술을 썼는지 셈
+      const rate = async (ov, track) => {
+        S.team = mons.map(m => m.uid); let w = 0, sc = 0;
+        const used = mons.map(() => ({}));
+        if (track) window.__pcEv = e => { if (e.type === 'attack' && e.move) { const j = mons.findIndex(m => m.uid === e.uid); const k = e.move.key; if (j >= 0 && k) used[j][k] = (used[j][k] || 0) + 1; } };
+        try {
+          for (let b = 0; b < N; b++) { if (window.__pcStop) break; apply(ov); G.healTeam(); const r = runBattle(BOSS, tier) || 0; sc += r; if (r === 1) w++; if (b % 5 === 4) await new Promise(r => setTimeout(r, 0)); }
+        } finally { window.__pcEv = null; }
+        return { w: w / N, sc: sc / N, used };
+      };
+      const say = t => { out.innerHTML = `<p style="font-size:12px">${t}</p>`; };
+      say('⏳ 지금 승률이랑 쓰는 기술 확인 중…');
+      const base = await rate(null, true);
+      const vars = [];
+      mons.forEach((m, i) => {
+        const cb = curBan(i);
+        const top = Object.entries(base.used[i]).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
+        for (const k of top) vars.push({ i, ban: [...cb, k], what: `<b>${mvName(k)}</b> 잠금`, used: top });
+        if (top.length >= 2) vars.push({ i, ban: [...cb, ...top], what: `<b>${mvName(top[0])}</b>·<b>${mvName(top[1])}</b> 둘 다 잠금`, used: top });
+        if (cb.length) vars.push({ i, ban: [], what: `지금 잠금 전부 풀기 (${cb.map(mvName).join(', ')})`, used: top });
+      });
+      const res = [];
+      for (let k = 0; k < vars.length; k++) {
+        if (window.__pcStop) break;
+        say(`⏳ 경우 ${k + 1}/${vars.length} 계산 중… (지금 승률 ${Math.round(base.w * 100)}%)`);
+        const rr = await rate(vars[k], true);
+        const nu = Object.entries(rr.used[vars[k].i]).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => mvName(x[0]));
+        res.push({ ...vars[k], p: rr.w, sc: rr.sc, now: nu });
+      }
+      mons.forEach((m, i) => { const o = JSON.parse(snap[i]); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); });
+      S.team = origTeam; st.zone = null; st.battle = null; st.league = null;
+      added.forEach(m => { const j = S.mons.indexOf(m); if (j >= 0) S.mons.splice(j, 1); });
+      res.sort((a, b) => (b.p - a.p) || (b.sc - a.sc));
+      const usedLine = mons.map((m, i) => { const o = JSON.parse(snap[i]); const t = Object.entries(base.used[i]).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => mvName(x[0])); return `${nm(o.id)}${o.shiny ? '★' : ''}: ${t.join(', ') || '-'}`; }).join(' · ');
+      const good = res.filter(v => v.p - base.w >= 0.07 || (v.p === base.w && v.sc - base.sc >= 0.05));
+      out.innerHTML = `<div style="margin:8px 0;padding:8px;border:1px solid #dfe3ee;border-radius:8px">
+        <b>기술 잠금 추천</b> <span style="font-size:12px;color:#666">지금 승률 ${Math.round(base.w * 100)}% · 각 ${N}판 · 한 마리씩만 바꿨을 때</span>
+        <div style="font-size:11px;color:#666;margin:4px 0">지금 주로 쓰는 기술 → ${usedLine}</div>
+        <div style="font-size:13px;margin:4px 0">${good.length ? `👉 추천: ${good.slice(0, 3).map(v => `${nm(JSON.parse(snap[v.i]).id)} ${v.what.replace(/<[^>]+>/g, '')}`).join(' / ')}` : '👉 잠가서 확실히 좋아지는 건 없어. 게임이 고르는 기술 그대로 쓰면 돼.'}</div>
+        ${res.map(v => { const o = JSON.parse(snap[v.i]); const d = Math.round((v.p - base.w) * 100); const p = Math.round(v.p * 100);
+          return `<div style="margin:6px 0"><div style="font-size:13px"><b>${nm(o.id)}${o.shiny ? '★' : ''}</b> ${v.what} → 승률 <b>${p}%</b> <span style="color:${d > 0 ? '#16a34a' : d < 0 ? '#dc2626' : '#666'}">(${d > 0 ? '+' : ''}${d}%p)</span> <span style="font-size:11px;color:#666">대신 쓴 기술: ${v.now.join(', ') || '-'}</span> <button class="pcbanuse" data-i="${v.i}" data-b="${v.ban.join(',')}" style="font-size:11px;padding:1px 6px">이걸로 설정</button></div>
+          <div style="height:6px;background:#eef1fb;border-radius:3px"><div style="height:6px;width:${Math.max(p, 2)}%;background:${d > 0 ? '#4a6cf7' : '#c7cbe0'};border-radius:3px"></div></div></div>`; }).join('')}
+        <div style="font-size:11px;color:#666">±5%p 정도는 운 차이일 수 있어 · [이걸로 설정]을 누르면 그 칸의 기술 잠금에 바로 들어가 (게임 안 잠금은 직접 바꿔줘).</div></div>`;
+      out.querySelectorAll('.pcbanuse').forEach(b2 => b2.onclick = () => {
+        const i = +b2.dataset.i; const si = rows[i].si; const ban = b2.dataset.b ? b2.dataset.b.split(',') : [];
+        window.__pcBan = window.__pcBan || {}; window.__pcBan[si] = { uid: mons[i].uid, ban };
+        const mb = qa('.pcmv')[si]; if (mb) mb.textContent = ban.length ? `기술 🔒${ban.length}` : '기술';
+        b2.textContent = '✓ 설정됨';
+      });
       busy = false; btn.disabled = false;
     };
   })();
