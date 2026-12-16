@@ -269,6 +269,7 @@
           for (let i = 0; i < team.length; i++) {
             if (fixed.includes(team[i])) continue;
             for (const c of pool) {
+              if (window.__pcStop) break;
               if (team.includes(c)) continue;
               const t2 = team.slice(); t2[i] = c;
               if (!ok(t2)) continue;
@@ -277,20 +278,20 @@
               say(`🔍 조합 ${evals}개 확인… 지금 최고 ${Math.round(cur.w / cur.n * 100)}%`);
             }
           }
-          if (!improved) break;
+          if (!improved || window.__pcStop) break;
         }
         // 4) 상위 3개를 더 많이 돌려서 확정
         const tops = [...cache.values()].filter(r => r.n === Q).sort((a, b) => b.sc - a.sc);
         const uniq = []; const seen = new Set();
         for (const r of tops) { const k = key(r.team); if (seen.has(k)) continue; seen.add(k); uniq.push(r); if (uniq.length >= 3) break; }
         const finals = [];
-        for (const r of uniq) { say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); finals.push(await evalTeam(r.team, Math.max(30, Q * 4))); }
+        for (const r of uniq) { if (window.__pcStop) { finals.push(r); continue; } say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); finals.push(await evalTeam(r.team, Math.max(30, Q * 4))); }
         finals.sort((a, b) => b.sc - a.sc);
         // 5) 1위 팀 출전 순서 최적화 (1번 칸이 선봉)
-        if (finals.length && finals[0].team.length > 1) {
+        if (finals.length && finals[0].team.length > 1 && !window.__pcStop) {
           let bt = finals[0].team.slice();
           let br = await evalTeam(bt, Q * 2, true);
-          const tryT = async t2 => { const r = await evalTeam(t2, Q * 2, true); if (r.sc > br.sc + 1e-9) { bt = t2; br = r; } say(`🔀 출전 순서 맞추는 중… (${evals})`); };
+          const tryT = async t2 => { if (window.__pcStop) return; const r = await evalTeam(t2, Q * 2, true); if (r.sc > br.sc + 1e-9) { bt = t2; br = r; } say(`🔀 출전 순서 맞추는 중… (${evals})`); };
           for (let i = 1; i < bt.length; i++) { const t2 = bt.slice(); [t2[0], t2[i]] = [t2[i], t2[0]]; await tryT(t2); }
           for (let i = 1; i < bt.length; i++) for (let j = i + 1; j < bt.length; j++) { const t2 = bt.slice(); [t2[i], t2[j]] = [t2[j], t2[i]]; await tryT(t2); }
           const fin = await evalTeam(bt, Math.max(30, Q * 4), true);
@@ -314,7 +315,7 @@
       const BOSS = parseBoss(q('.pcboss,#boss').value), tier = +q('.pctier,#tier').value;
       const rankMode = q('#pcrmode').value, Q = +q('#pcrq').value;
       const fixed = qa('.pcm').map((inp, i) => qa('.pcpin')[i].checked ? byLabel.get(inp.value.trim()) : null).filter(Boolean);
-      recBusy = true; q('#pcrec').disabled = true;
+      recBusy = true; q('#pcrec').disabled = true; window.__pcStop = false;
       const out = q('#pcrecout'); out.innerHTML = '';
       const say = t => { q('#pcrecmsg').textContent = t; };
       say('⏳ 후보 고르는 중…');
@@ -324,7 +325,7 @@
       try { res = await REC(BOSS, tier, rankMode, Q, fixed, say); } catch (e) { res = { err: String(e).slice(0, 80) }; }
       recBusy = false; q('#pcrec').disabled = false;
       if (res.err) { say('❌ ' + res.err); return; }
-      say(`✅ 조합 ${res.evals}개 확인 완료`);
+      say(window.__pcStop ? `⏹ 중지함 — 지금까지 ${res.evals}개 중 최고 결과` : `✅ 조합 ${res.evals}개 확인 완료`);
       out.innerHTML = res.finals.map((r, i) => {
         const names = r.team.map((m, k) => { const o = JSON.parse(BASE.get(m.uid)); return `${r.ordered ? (k + 1) + '.' : ''}${nm(o.id)}${o.shiny ? '★' : ''}`; }).join(' · ');
         const pct = Math.round(r.w / r.n * 100);
@@ -386,6 +387,7 @@
     const runMany = async (mons, key, start, n) => {
       const th = U.themeOf(key), fl = [];
       for (let i = 0; i < n; i++) {
+        if (window.__pcStop && fl.length) break;
         let r = null; try { r = await U.simulate(mons.map(clone), th, start, null); } catch (e) {}
         fl.push(r && r.floors ? r.floors : 0);
         await new Promise(res => setTimeout(res, 0));
@@ -406,7 +408,7 @@
       const ins = qa('.ugm').map(x => x.value.trim()).filter(Boolean);
       const mons = ins.map(v => byLabel.get(v));
       if (!mons.length || mons.some(m => !m)) { q('#ugmsg').textContent = '❌ 목록에서 골라줘'; return; }
-      busy = true; q('#ugmsg').textContent = '⏳ 계산 중…';
+      busy = true; window.__pcStop = false; q('#ugmsg').textContent = '⏳ 계산 중…';
       const key = q('#ugth').value, start = +q('#ugst').value, n = +q('#ugn').value;
       const r = await runMany(mons, key, start, n);
       q('#ugout').prepend(show(mons, r, key, start));
@@ -414,7 +416,7 @@
     };
     q('#ugrec').onclick = async () => {
       if (busy) return;
-      busy = true;
+      busy = true; window.__pcStop = false;
       const key = q('#ugth').value, start = +q('#ugst').value;
       const th = U.themeOf(key);
       const say = t => { q('#ugmsg').textContent = t; };
@@ -454,6 +456,7 @@
         for (let i = 0; i < team.length; i++) {
           if (fixed.includes(team[i])) continue;
           for (const c of pool) {
+            if (window.__pcStop) break;
             if (team.includes(c)) continue;
             const t2 = team.slice(); t2[i] = c; if (!ok(t2)) continue;
             const r = await ev(t2, 2);
@@ -461,13 +464,13 @@
             say(`🔍 조합 ${evals}개 확인… 지금 최고 평균 ${Math.round(cur.avg)}층`);
           }
         }
-        if (!imp) break;
+        if (!imp || window.__pcStop) break;
       }
       const tops = [...cache.values()].filter(r => r.n === 2).sort((a, b) => b.avg - a.avg);
       const uniq = [], seen = new Set();
       for (const r of tops) { const k = key2(r.t); if (seen.has(k)) continue; seen.add(k); uniq.push(r); if (uniq.length >= 3) break; }
       const finals = [];
-      for (const r of uniq) { say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); finals.push(await ev(r.t, 5)); }
+      for (const r of uniq) { if (window.__pcStop) { finals.push(r); continue; } say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); finals.push(await ev(r.t, 5)); }
       finals.sort((a, b) => b.avg - a.avg);
       const out = q('#ugout');
       finals.slice().reverse().forEach((r, ri) => {
@@ -476,7 +479,7 @@
         b.onclick = () => { qa('.ugm').forEach((x, i) => { x.value = r.t[i] ? label(r.t[i]) : ''; qa('.ugpin')[i].checked = false; }); };
         d.appendChild(b); out.prepend(d);
       });
-      say(`✅ 조합 ${evals}개 확인 완료 (추천 3개)`);
+      say(window.__pcStop ? `⏹ 중지함 — 지금까지 ${evals}개 중 최고 결과` : `✅ 조합 ${evals}개 확인 완료 (추천 3개)`);
       busy = false;
     };
   })();
@@ -522,7 +525,9 @@
         const added = mons.filter(m => !S.mons.includes(m)); added.forEach(m => S.mons.push(m));
         const keepET = S.eventTeams && S.eventTeams.candy, keepC = JSON.stringify(S.candy || {});
         const fl = []; let err = '';
+        window.__pcStop = false;
         for (let r = 0; r < n; r++) {
+          if (window.__pcStop && fl.length) break;
           mons.forEach(m => { const o = clone(m); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); });
           window.__CT = type;
           S.eventTeams = S.eventTeams || {}; S.eventTeams.candy = mons.map(m => m.uid);
@@ -630,6 +635,7 @@
         let imp = false;
         for (let i = 0; i < team.length; i++) {
           for (const c of pool) {
+            if (window.__pcStop) break;
             if (team.includes(c)) continue;
             const t2 = team.slice(); t2[i] = c;
             if (t2.filter(m => isMega(m.id)).length > 1) continue;
@@ -638,7 +644,7 @@
             say(evals, cur);
           }
         }
-        if (!imp) break;
+        if (!imp || window.__pcStop) break;
       }
       return { team, cur, cache, evals, ev };
     };
@@ -679,7 +685,7 @@
         return floor;
       };
       btn.onclick = async () => {
-        if (busy) return; busy = true;
+        if (busy) return; busy = true; window.__pcStop = false;
         const type = q('#cdty').value, from = +q('#cdst').value;
         const say = t => { q('#cdmsg').textContent = t; };
         say('⏳ 후보 고르는 중…');
@@ -695,7 +701,7 @@
         const uniq = [], seen = new Set();
         for (const r of tops) { const k = r.team.map(m => m.uid).sort().join(','); if (seen.has(k)) continue; seen.add(k); uniq.push(r); if (uniq.length >= 3) break; }
         const finals = [];
-        for (const r of uniq) { say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); const fl = []; for (let i = 0; i < 5; i++) { fl.push(runOnce(r.team, type, from)); await new Promise(x => setTimeout(x, 0)); } finals.push({ team: r.team, avg: fl.reduce((a, b) => a + b, 0) / fl.length, min: Math.min(...fl), max: Math.max(...fl) }); }
+        for (const r of uniq) { if (window.__pcStop) { finals.push({ team: r.team, avg: r.sc, min: Math.round(r.sc), max: Math.round(r.sc) }); continue; } say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); const fl = []; for (let i = 0; i < 5; i++) { fl.push(runOnce(r.team, type, from)); await new Promise(x => setTimeout(x, 0)); } finals.push({ team: r.team, avg: fl.reduce((a, b) => a + b, 0) / fl.length, min: Math.min(...fl), max: Math.max(...fl) }); }
         finals.sort((a, b) => b.avg - a.avg);
         added.forEach(m => { const j = S.mons.indexOf(m); if (j >= 0) S.mons.splice(j, 1); });
         showRec('#cdout', finals, '.cdm', r => `<b style="font-size:16px">${Math.round(r.avg)}층</b> <span style="color:#666;font-size:12px">(${r.min}~${r.max})</span>`);
@@ -710,7 +716,7 @@
       let busy = false;
       const dates = (we, n) => { const out = []; const d = new Date(2027, 0, 4); while (out.length < n) { const w2 = d.getDay(); if ((w2 === 0 || w2 === 6) === we) out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); d.setDate(d.getDate() + 1); } return out; };
       btn.onclick = async () => {
-        if (busy) return; busy = true;
+        if (busy) return; busy = true; window.__pcStop = false;
         const boss = +q('#blb').value, taste = q('#blt').value, we = q('#bld').value === 'we';
         const say = t => { q('#blmsg').textContent = t; };
         say('⏳ 후보 고르는 중…');
@@ -757,7 +763,7 @@
       const BOSS = parseBoss(bossSel.value), tier = +tierSel.value, N = Math.max(30, +nSel.value), lv = lvc.checked;
       const rows = qa('.pcm').map((inp, i) => ({ raw: inp.value.trim(), m: byLabel.get(inp.value.trim()), r: qa('.pcr')[i].value, t: qa('.pct')[i].value })).filter(x => x.raw);
       if (!rows.length || rows.some(x => !x.m)) { out.innerHTML = '<p>❌ 팀 칸을 목록에서 채워줘</p>'; return; }
-      busy = true; btn.disabled = true;
+      busy = true; btn.disabled = true; window.__pcStop = false;
       if (!isLeague(BOSS)) { try { history.replaceState(null, '', location.pathname + '?megaraid=' + BOSS); } catch (e) {} }
       if (typeof BOSS_NOW !== 'undefined') BOSS_NOW = BOSS;
       const mons = rows.map(x => x.m);
@@ -788,6 +794,7 @@
       });
       const res = [];
       for (let k = 0; k < vars.length; k++) {
+        if (window.__pcStop) break;
         say(`⏳ 경우 ${k + 1}/${vars.length} 계산 중… (지금 승률 ${Math.round(base * 100)}%)`);
         const rr = await rate(vars[k]); res.push({ ...vars[k], p: rr.w, sc: rr.sc });
       }
@@ -825,7 +832,7 @@
     const el = document.createElement('div'); el.id = 'secEL';
     [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL)$/.test(c.id)).forEach(c => el.appendChild(c));
     const bar = document.createElement('div'); bar.className = 'pctabs';
-    bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('');
+    bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:0 0 auto;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button>`;
     const first = host.querySelector('#secUG,#secCD,#secBL');
     host.insertBefore(bar, first); host.insertBefore(el, first);
     const style = document.createElement('style');
@@ -845,7 +852,11 @@
       secs.forEach(([s]) => { const n = host.querySelector('#' + s); if (n) n.style.display = s === id ? '' : 'none'; });
       bar.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === id));
     };
-    bar.onclick = e => { const s = e.target.closest('button')?.dataset.s; if (s) show(s); };
+    bar.onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.id === 'pcstop') { window.__pcStop = true; b.textContent = '⏹ 중지 중…'; setTimeout(() => { b.textContent = '⏹ 중지'; }, 1500); return; }
+      if (b.dataset.s) show(b.dataset.s);
+    };
     show('secEL');
   })();
   let busy = false;
@@ -872,7 +883,9 @@
     const origTeam = S.team;
     S.team = mons.map(m => m.uid);
     let w = 0, n = 0, err = '';
+    window.__pcStop = false;
     for (let b = 0; b < N; b++) {
+      if (window.__pcStop && n) break;
       restore(); G.healTeam();
       let r;
       try { r = battle(BOSS, tier); } catch (e) { err = String(e).slice(0, 80); break; }
