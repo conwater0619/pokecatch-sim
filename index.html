@@ -860,7 +860,10 @@ function setup() {
         const e = eff(i);
         if (e.rank < 5) vars.push({ i, rank: e.rank + 1, what: `R${e.rank}→R${e.rank + 1}`, kind: 'rank', from: e.rank });
         if (e.rank + 1 < Math.min(5, tier)) vars.push({ i, rank: Math.min(5, tier), what: `R${e.rank}→R${Math.min(5, tier)}`, kind: 'rank', from: e.rank });
-        if (!e.taste) { const s = G.statsOf({ ...e.o, level: 100 }); vars.push({ i, taste: s.atk >= s.spa ? 'phys' : 'spec', what: `포켓블록 ${s.atk >= s.spa ? '물리' : '특수'} +20%`, kind: 'taste' }); }
+        { const s = G.statsOf({ ...e.o, level: 100, taste: undefined }); const k = s.atk >= s.spa ? 'phys' : 'spec', stat = k === 'phys' ? 'atk' : 'spa';
+          const up = e.taste && e.taste.up ? (+e.taste.up[stat] || 0) : 0;
+          if (!e.taste) vars.push({ i, taste: k, what: `포켓블록 ${k === 'phys' ? '물리' : '특수'} +20% (안 먹인 상태에서)`, kind: 'taste' });
+          else if (up < 25) vars.push({ i, taste: k, what: `포켓블록 ${k === 'phys' ? '물리' : '특수'} 최대로 (지금은 덜 먹임)`, kind: 'taste' }); }
         if (e.level < 100) vars.push({ i, level: 100, what: `Lv${e.level}→Lv100`, kind: 'level' });
       });
       const res = [];
