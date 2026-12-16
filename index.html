@@ -363,7 +363,7 @@ function setup() {
           for (let i = 1; i < bt.length; i++) for (let j = i + 1; j < bt.length; j++) { const t2 = bt.slice(); [t2[i], t2[j]] = [t2[j], t2[i]]; await tryT(t2); }
           const fin = await evalTeam(bt, Math.max(30, Q * 4), true);
           const before = finals[0];
-          fin.ordered = true; fin.before = Math.round(before.w / before.n * 100);
+          fin.ordered = true; fin.moved = bt.some((m, i) => m !== before.team[i]);
           finals[0] = fin;
         }
         return { finals, evals };
@@ -396,7 +396,7 @@ function setup() {
       out.innerHTML = res.finals.map((r, i) => {
         const names = r.team.map((m, k) => { const o = JSON.parse(BASE.get(m.uid)); return `${r.ordered ? (k + 1) + '.' : ''}${nm(o.id)}${o.shiny ? '★' : ''}`; }).join(' · ');
         const pct = Math.round(r.w / r.n * 100);
-        return `<div style="border-top:1px solid #ddd;padding:6px 0"><b style="font-size:16px;color:${pct >= 80 ? '#16a34a' : pct >= 40 ? '#d97706' : '#dc2626'}">${pct}%</b> <span style="color:#666;font-size:12px">(${r.w}/${r.n})</span> <button data-i="${i}" class="pcuse">이 팀 넣기</button>${r.ordered ? ` <span style="font-size:11px;color:#4a6cf7">🔀 순서 최적화됨 (순서 전 ${r.before}%)</span>` : ''}<br><span style="font-size:13px">${names}</span></div>`;
+        return `<div style="border-top:1px solid #ddd;padding:6px 0"><b style="font-size:16px;color:${pct >= 80 ? '#16a34a' : pct >= 40 ? '#d97706' : '#dc2626'}">${pct}%</b> <span style="color:#666;font-size:12px">(${r.w}/${r.n})</span> <button data-i="${i}" class="pcuse">이 팀 넣기</button>${r.ordered ? ` <span style="font-size:11px;color:#4a6cf7">${r.moved ? '🔀 출전 순서 바꿈' : '🔀 순서 확인: 이 순서가 최선'}</span>` : ''}<br><span style="font-size:13px">${names}</span></div>`;
       }).join('');
       qa('.pcuse').forEach(b => b.onclick = () => {
         const r = res.finals[+b.dataset.i];
