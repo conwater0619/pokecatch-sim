@@ -828,24 +828,107 @@
     };
   })();
 
+  // ===== 공략 조합 (공략 사이트에서 검증된 팀, 보유 여부 상관없이) =====
+  (() => {
+    const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
+    const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
+    const GB = 'https://eeeeeeeedison.github.io/pokecatch-online-guide/';
+    const REGK = { kanto: '관동', johto: '성도', hoenn: '호연', sinnoh: '신오', unova: '하나', kalos: '칼로스' };
+    const w = document.createElement('div');
+    w.id = 'secGD'; w.style.cssText = 'margin-top:12px;padding:8px;background:#f4f1ff;border-radius:8px';
+    w.innerHTML = `<b>공략 조합</b> <span style="font-size:11px;color:#666">공략 사이트 시뮬에서 검증된 팀 · 내 보유와 상관없이</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><select id="gdb" style="max-width:100%"><option>불러오는 중…</option></select><select id="gdt"></select></div>
+      <div id="gdmsg" style="font-size:12px"></div><div id="gdout"></div>
+      <div style="font-size:11px;color:#666;margin-top:6px">출처: <a href="${GB}en/guide/legendary-challenges" target="_blank" style="color:#6b4fd8">PokeCatch Online Guide</a> · ✓ 보유 / ✗ 없음 · R=필요 랭크 · ★=이로치 · 맛%=포켓블록</div>`;
+    host.appendChild(w);
+    let D = null, loading = null;
+    const getFetch = () => { try { const f = document.createElement('iframe'); f.style.display = 'none'; document.body.appendChild(f); const fn = f.contentWindow.fetch.bind(f.contentWindow); return fn; } catch (e) { return window.fetch; } };
+    const load = async () => {
+      if (D) return D; if (loading) return loading;
+      loading = (async () => {
+        const f = getFetch();
+        const h = await (await f(GB + 'en/guide/legendary-challenges')).text();
+        const p = (h.match(/["']([^"']*data-challenges[^"']*\.js)["']/) || [])[1];
+        if (!p) throw new Error('공략 데이터 위치를 못 찾았어');
+        const mod = await import(new URL(p, GB).href);
+        const list = [];
+        for (const b of (mod.m && mod.m.bosses) || []) list.push({ k: 'm' + b.foeId, sim: b.foeId, name: '메가레이드 · ' + (G.DEX[b.foeId]?.name || b.nameEn), tiers: b.elites });
+        for (const b of (mod.c && mod.c.bosses) || []) {
+          const zone = String(b.key).startsWith('roam_') ? +b.key.slice(5) : +String(b.key).split('_')[0];
+          list.push({ k: 'c' + b.key, sim: zone, name: (REGK[b.region] || b.region || '') + ' · ' + (G.DEX[b.foeId]?.name || b.foeId), tiers: b.elites || {} });
+        }
+        for (const l of (mod.l && mod.l.leagues) || []) list.push({ k: 'l' + l.region, sim: 'L:' + l.region, name: '리그 · ' + (REGK[l.region] || l.region), tiers: l.elites });
+        for (const b of (mod.a && mod.a.bosses) || []) list.push({ k: 'a' + b.key, sim: null, name: '챕터 메가레이드 · ' + (G.DEX[b.foeId]?.name || b.nameEn), tiers: { 일반: b.encounters && b.encounters.normal, 이로치: b.encounters && b.encounters.shiny } });
+        D = list; return D;
+      })();
+      return loading;
+    };
+    const ownBest = id => { const c = own.filter(m => m.id === id); if (!c.length) return null; return c.sort((a, b) => ((b.rank || 0) - (a.rank || 0)) || ((b.shiny ? 1 : 0) - (a.shiny ? 1 : 0)) || (b.level - a.level))[0]; };
+    const teamsOf = t => { const arr = t ? (Array.isArray(t.top10) ? t.top10 : Object.values(t.top10 || {})) : []; return arr.slice().sort((a, b) => (b.winRate - a.winRate) || ((a.costScore || 0) - (b.costScore || 0))).slice(0, 6); };
+    const render = () => {
+      const it = D.find(x => x.k === q('#gdb').value); if (!it) return;
+      const tk = q('#gdt').value; const teams = teamsOf(it.tiers && it.tiers[tk]);
+      if (!teams.length) { q('#gdout').innerHTML = '<p style="font-size:13px">이 단계는 공략 데이터가 없어.</p>'; return; }
+      q('#gdout').innerHTML = teams.map((t, ti) => {
+        const ids = Object.values(t.ids || {}), mb = Object.values(t.monBuilds || {});
+        const have = ids.filter(id => ownBest(id)).length;
+        const mons = ids.map((id, i) => { const b = mb[i] || {}; const ok = !!ownBest(id); return `<span style="white-space:nowrap;color:${ok ? '#111' : '#999'}">${ok ? '✓' : '✗'}${G.DEX[id]?.name || id}${b.s ? '★' : ''} R${b.r || 0}${b.pct ? ' 맛' + b.pct + '%' : ''}</span>`; }).join(' · ');
+        return `<div style="border-top:1px solid #ddd5ff;padding:6px 0"><b style="font-size:16px">${Math.round(t.winRate)}%</b> <span style="font-size:12px;color:#666">보유 ${have}/${ids.length}</span> ${it.sim != null && /^\d/.test(tk) ? `<button class="gduse" data-i="${ti}">이 팀으로 시뮬</button>` : ''}<br><span style="font-size:13px">${mons}</span></div>`;
+      }).join('');
+      qa('.gduse').forEach(b => b.onclick = () => {
+        const t = teams[+b.dataset.i]; const ids = Object.values(t.ids || {}), mb = Object.values(t.monBuilds || {});
+        const bs = q('.pcboss') || q('#boss'), ts = q('.pctier') || q('#tier');
+        if (bs && [...bs.options].some(o => o.value === String(it.sim))) bs.value = String(it.sim);
+        if (ts) ts.value = String(tk);
+        const ins = qa('.pcm'), rs = qa('.pcr'), tt = qa('.pct');
+        ins.forEach((inp, i) => {
+          const id = ids[i], m = id != null ? ownBest(id) : null, bb = mb[i] || {};
+          inp.value = m ? label(m) : '';
+          if (rs[i]) rs[i].value = m ? String(bb.r || 0) : '';
+          if (tt[i]) { if (m && bb.pct) { const s = G.statsOf({ ...JSON.parse(BASE.get(m.uid) || JSON.stringify(m)), level: 100 }); tt[i].value = s.atk >= s.spa ? 'phys' : 'spec'; } else tt[i].value = ''; }
+        });
+        const miss = ids.filter(id => !ownBest(id)).map(id => G.DEX[id]?.name || id);
+        const tab = ROOT.querySelector('.pctabs button[data-s="secEL"]'); if (tab) tab.click();
+        const pg = q('#pcprog') || q('#prog'); if (pg) pg.textContent = miss.length ? `⚠ 없는 포켓몬은 빈칸: ${miss.join(', ')}` : '공략 팀을 넣었어. [시뮬 돌리기]를 눌러봐';
+      });
+    };
+    const fillTiers = () => {
+      const it = D.find(x => x.k === q('#gdb').value); if (!it) return;
+      const keys = Object.keys(it.tiers || {}).filter(k => it.tiers[k]);
+      q('#gdt').innerHTML = keys.map(k => `<option value="${k}">${/^\d$/.test(k) ? '엘리트 ' + ['I', 'II', 'III', 'IV', 'V'][+k - 1] : k}</option>`).join('');
+      render();
+    };
+    const open = async () => {
+      if (D) return;
+      q('#gdmsg').textContent = '⏳ 공략 데이터 불러오는 중…';
+      try { await load(); } catch (e) { q('#gdmsg').textContent = '❌ 못 불러왔어: ' + String(e.message || e).slice(0, 80); loading = null; return; }
+      q('#gdmsg').textContent = '';
+      q('#gdb').innerHTML = D.map(x => `<option value="${x.k}">${x.name}</option>`).join('');
+      q('#gdb').onchange = fillTiers; q('#gdt').onchange = render;
+      fillTiers();
+    };
+    w.__open = open;
+    new MutationObserver(() => { if (w.style.display !== 'none') open(); }).observe(w, { attributes: true, attributeFilter: ['style'] });
+  })();
+
   // ===== 탭 UI =====
   (() => {
     const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
     if (!host || host.querySelector('.pctabs')) return;
-    const secs = [['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
+    const secs = [['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
     const keep = new Set(ROOT === document ? [] : [...host.children].slice(0, 3));
     const el = document.createElement('div'); el.id = 'secEL';
-    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL)$/.test(c.id)).forEach(c => el.appendChild(c));
+    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD)$/.test(c.id)).forEach(c => el.appendChild(c));
     const bar = document.createElement('div'); bar.className = 'pctabs';
     bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:0 0 auto;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button>`;
-    const first = host.querySelector('#secUG,#secCD,#secBL');
+    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD');
     host.insertBefore(bar, first); host.insertBefore(el, first);
     const style = document.createElement('style');
     style.textContent = `
       .pctabs{display:flex;gap:4px;position:sticky;top:${ROOT === document ? 0 : -12}px;background:#fff;padding:6px 0;margin:6px 0;z-index:5}
       .pctabs button{flex:1;min-width:0;border:1px solid #c9d2f5;background:#f3f5ff;border-radius:8px;padding:8px 2px;font-weight:700;cursor:pointer;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .pctabs button.on{background:#4a6cf7;color:#fff;border-color:#4a6cf7}
-      #secUG,#secCD,#secBL{margin-top:4px!important}
+      #secUG,#secCD,#secBL,#secGD{margin-top:4px!important}
       #pcsim button,#stepSim button{border-radius:8px;border:1px solid #ccd3e6;background:#fff;padding:5px 10px;cursor:pointer;min-height:34px;font-size:13px}
       #pcsim select,#pcsim input:not([type=checkbox]){border:1px solid #ccd3e6;border-radius:6px;padding:4px 6px;min-height:34px;font-size:13px;background:#fff}
       #pcsim #pcrun,#run,#pcrec,#ugrec,#cdrec,#blrec{background:#4a6cf7!important;color:#fff!important;border:0!important;font-weight:700}
