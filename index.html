@@ -1242,12 +1242,17 @@ function setup() {
         const p = (h.match(/["']([^"']*data-challenges[^"']*\.js)["']/) || [])[1];
         mod = await import(new URL(p, GB).href);
       } catch (e) { say('❌ 공략 데이터를 못 불러왔어'); busy = false; return; }
-      const bosses = [];
+      const bosses = [], closedL = [];
       for (const b of mod.c.bosses || []) {
         if (!b.hasElite) continue;
         const key = String(b.key); const zone = key.startsWith('roam_') ? +key.slice(5) : +key.split('_')[0];
         if (!key.startsWith('roam_') && key.split('_')[1] && +key.split('_')[1] !== zone) continue;
-        bosses.push({ B: zone, foe: b.foeId, name: `${REGK[b.region] || ''} ${G.DEX[b.foeId]?.name || b.foeId}`, tiers: b.elites || {}, best: BEST.z[zone] || 0 });
+        const bname = `${REGK[b.region] || ''} ${G.DEX[b.foeId]?.name || b.foeId}`;
+        // 게임에서 엘리트가 실제로 열렸는지 (시뮬은 잠금을 풀어놔서 따로 확인)
+        let zz = null, zst = '', zopen = true; try { zz = LZ.get(zone); zst = LZ.state(zz); zopen = !!LZ.eliteOpen(zz); } catch (e) {}
+        if (zz && zst !== 'done') { closedL.push(`${bname}: ${zz.forms ? '폼을 전부 잡아야 열려 (주마다 안 잡은 폼 하나씩 나와)' : '먼저 잡아야 열려'}`); continue; }
+        let when = ''; if (zz && !zopen && (zz.when || zz.moon)) { try { when = LZ.whenText(zz); } catch (e) { when = '시간 조건'; } }
+        bosses.push({ B: zone, foe: b.foeId, name: bname + (when ? ` <span style="font-size:11px;color:#b45309">(${when})</span>` : ''), tiers: b.elites || {}, best: BEST.z[zone] || 0 });
       }
       for (const l of mod.l.leagues || []) bosses.push({ B: 'L:' + l.region, foe: null, name: `${REGK[l.region] || l.region} 리그`, tiers: l.elites || {}, best: BEST.l[l.region] || 0 });
       const rows = []; let cleared = 0, i = 0;
@@ -1312,6 +1317,7 @@ function setup() {
         sec('③ 주얼 조금 쓰면 돼 (적은 순)', cheap, 'inv', '#d97706') +
         (invList ? `<div style="margin:10px 0 4px;font-weight:700;color:#7c3aed">💎 투자 우선순위 (여러 곳에 쓰이는 순)</div>${invList}` : '') +
         (hard.length ? `<div style="margin:10px 0 4px;font-weight:700;color:#999">④ 아직 어려워 (${hard.length})</div><div style="font-size:12px;color:#888">${hard.map(r => `${r.name} ${RN[r.tier - 1]}${r.inv ? '' : '(보유 포켓몬으로 채울 공략 팀 없음)'}`).join(', ')}</div>` : '') +
+        (closedL.length ? `<div style="margin:10px 0 4px;font-weight:700;color:#999">🔒 엘리트가 아직 안 열림 (${closedL.length})</div><div style="font-size:12px;color:#888">${closedL.join('<br>')}</div>` : '') +
         `<div style="font-size:11px;color:#666;margin-top:8px">보스당 ${N}판씩 빠르게 돌린 거라 ±15% 정도 오차가 있어. 실제로 가기 전에 [팀 넣기] → 시뮬 30판으로 확인해. 다 깬 보스 ${cleared}곳.</div>`;
       qa('.rtuse').forEach(b => b.onclick = () => {
         const { r, kind } = keep[+b.dataset.i]; const t = kind === 'now' ? r.now : r.inv;
