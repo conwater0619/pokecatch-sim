@@ -794,7 +794,7 @@
       apply(null); mons.forEach((m, i) => { const o = JSON.parse(snap[i]); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); });
       S.team = origTeam; st.zone = null; st.battle = null; st.league = null;
       added.forEach(m => { const j = S.mons.indexOf(m); if (j >= 0) S.mons.splice(j, 1); });
-      res.sort((a, b) => b.sc - a.sc);
+      res.sort((a, b) => (b.p - a.p) || (b.sc - a.sc));
       const prog = x => Math.round(Math.min(1, x / 0.9) * 100);
       const cost = v => {
         if (v.kind !== 'rank' || !U || !U.rankOf) return '';
@@ -807,7 +807,7 @@
         } catch (e) { return ''; }
       };
       out.innerHTML = `<div style="margin:8px 0;padding:8px;border:1px solid #dfe3ee;border-radius:8px">
-        <b>투자 효과</b> <span style="font-size:12px;color:#666">지금 승률 ${Math.round(base * 100)}% · 진 판 평균 진행 ${prog(base0.sc)}% · 각 ${N}판 · 한 마리씩만 바꿨을 때</span>
+        <b>투자 효과</b> <span style="font-size:12px;color:#666">지금 승률 ${Math.round(base * 100)}% · 평균 진행도 ${prog(base0.sc)}% · 각 ${N}판 · 한 마리씩만 바꿨을 때</span>
         ${res.map(v => { const o = JSON.parse(snap[v.i]); const d = Math.round((v.p - base) * 100); const p = Math.round(v.p * 100); const g = Math.round((v.sc - base0.sc) * 100);
           return `<div style="margin:6px 0"><div style="font-size:13px"><b>${nm(o.id)}${o.shiny ? '★' : ''}</b> ${v.what} → 승률 <b>${p}%</b> <span style="color:${d > 0 ? '#16a34a' : d < 0 ? '#dc2626' : '#666'}">(${d > 0 ? '+' : ''}${d}%p)</span> · 진행도 ${g > 0 ? '+' : ''}${g}<span style="font-size:11px;color:#666">${cost(v)}</span></div>
           <div style="height:6px;background:#eef1fb;border-radius:3px"><div style="height:6px;width:${Math.max(p, 2)}%;background:${d > 0 ? '#4a6cf7' : g > 0 ? '#9fb0f5' : '#c7cbe0'};border-radius:3px"></div></div></div>`; }).join('')}
