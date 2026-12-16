@@ -1096,6 +1096,16 @@ function setup() {
     };
   })();
 
+  // 다른 보스·단계로 바꾸거나 새로 돌리면 이전 분석 결과 지우기
+  (() => {
+    const q = s => ROOT.querySelector(s);
+    const clear = () => ['#pcinv', '#pcbanrec'].forEach(id => { const e = q(id); if (e) e.innerHTML = ''; });
+    [q('#pcrec'), q('#pcrun') || q('#run')].forEach(b => b && b.addEventListener('click', clear));
+    [q('.pcboss') || q('#boss'), q('.pctier') || q('#tier')].forEach(s => s && s.addEventListener('change', clear));
+    const rc = q('#pcrecout'); const bs = q('.pcboss') || q('#boss'), ts = q('.pctier') || q('#tier');
+    [bs, ts].forEach(s => s && s.addEventListener('change', () => { if (rc) rc.innerHTML = ''; const m = q('#pcrecmsg'); if (m) m.textContent = ''; }));
+  })();
+
   // ===== 공략 조합 (공략 사이트에서 검증된 팀, 보유 여부 상관없이) =====
   (() => {
     const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
