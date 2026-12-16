@@ -311,8 +311,8 @@ function setup() {
       const origTeam = S.team;
       const cache = new Map();
       let evals = 0;
-      const evalTeam = async (team, n) => {
-        const k = key(team) + '|' + n;
+      const evalTeam = async (team, n, ordered) => {
+        const k = (ordered ? team.map(m => m.uid).join(',') + '|o' : key(team)) + '|' + n;
         if (cache.has(k)) return cache.get(k);
         team.forEach(m => prep(m, tier, rankMode));
         S.team = team.map(m => m.uid);
@@ -354,6 +354,18 @@ function setup() {
         const finals = [];
         for (const r of uniq) { say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); finals.push(await evalTeam(r.team, Math.max(30, Q * 4))); }
         finals.sort((a, b) => b.sc - a.sc);
+        // 5) 1위 팀 출전 순서 최적화 (1번 칸이 선봉)
+        if (finals.length && finals[0].team.length > 1) {
+          let bt = finals[0].team.slice();
+          let br = await evalTeam(bt, Q * 2, true);
+          const tryT = async t2 => { const r = await evalTeam(t2, Q * 2, true); if (r.sc > br.sc + 1e-9) { bt = t2; br = r; } say(`🔀 출전 순서 맞추는 중… (${evals})`); };
+          for (let i = 1; i < bt.length; i++) { const t2 = bt.slice(); [t2[0], t2[i]] = [t2[i], t2[0]]; await tryT(t2); }
+          for (let i = 1; i < bt.length; i++) for (let j = i + 1; j < bt.length; j++) { const t2 = bt.slice(); [t2[i], t2[j]] = [t2[j], t2[i]]; await tryT(t2); }
+          const fin = await evalTeam(bt, Math.max(30, Q * 4), true);
+          const before = finals[0];
+          fin.ordered = true; fin.before = Math.round(before.w / before.n * 100);
+          finals[0] = fin;
+        }
         return { finals, evals };
       } finally {
         S.team = origTeam; st.zone = null; st.battle = null;
@@ -382,9 +394,9 @@ function setup() {
       if (res.err) { say('❌ ' + res.err); return; }
       say(`✅ 조합 ${res.evals}개 확인 완료`);
       out.innerHTML = res.finals.map((r, i) => {
-        const names = r.team.map(m => { const o = JSON.parse(BASE.get(m.uid)); return `${nm(o.id)}${o.shiny ? '★' : ''}`; }).join(' · ');
+        const names = r.team.map((m, k) => { const o = JSON.parse(BASE.get(m.uid)); return `${r.ordered ? (k + 1) + '.' : ''}${nm(o.id)}${o.shiny ? '★' : ''}`; }).join(' · ');
         const pct = Math.round(r.w / r.n * 100);
-        return `<div style="border-top:1px solid #ddd;padding:6px 0"><b style="font-size:16px;color:${pct >= 80 ? '#16a34a' : pct >= 40 ? '#d97706' : '#dc2626'}">${pct}%</b> <span style="color:#666;font-size:12px">(${r.w}/${r.n})</span> <button data-i="${i}" class="pcuse">이 팀 넣기</button><br><span style="font-size:13px">${names}</span></div>`;
+        return `<div style="border-top:1px solid #ddd;padding:6px 0"><b style="font-size:16px;color:${pct >= 80 ? '#16a34a' : pct >= 40 ? '#d97706' : '#dc2626'}">${pct}%</b> <span style="color:#666;font-size:12px">(${r.w}/${r.n})</span> <button data-i="${i}" class="pcuse">이 팀 넣기</button>${r.ordered ? ` <span style="font-size:11px;color:#4a6cf7">🔀 순서 최적화됨 (순서 전 ${r.before}%)</span>` : ''}<br><span style="font-size:13px">${names}</span></div>`;
       }).join('');
       qa('.pcuse').forEach(b => b.onclick = () => {
         const r = res.finals[+b.dataset.i];
