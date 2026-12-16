@@ -1281,9 +1281,10 @@
           }
         }
         if (!best) break;
-        const { s, k, cum } = best;
+        let { s, k, cum } = best;
+        if (got + cum * s.bet >= goal) { let c2 = 0; for (let j = 1; j <= k; j++) { c2 += s.r[s.pos + j - 1].tot; if (got + c2 * s.bet >= goal) { k = j; cum = c2; break; } } }
         const cost = 2500 * s.bet * k, gain = cum * s.bet;
-        const bigs = s.r.slice(s.pos, s.pos + k).map((x, i) => x.big === 'seven' || x.big === 'bar' ? `${s.pos + i + 1}번째 ${SYM[x.big]}` : '').filter(Boolean);
+        const bigs = s.r.slice(s.pos, s.pos + k).map((x, i) => x.big === 'seven' || x.big === 'bar' ? `${i + 1}판째 ${SYM[x.big]}` : '').filter(Boolean);
         plan.push({ s, from: s.pos, k, cost, gain, e: best.e, bigs });
         s.pos += k; left -= cost; got += gain;
       }
