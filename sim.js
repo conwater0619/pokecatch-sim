@@ -188,6 +188,7 @@
   };
   const battle = (B, tier) => { const r = runBattle(B, tier); return r === null ? null : r === 1; };
 
+  const MOBILE = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (window.innerWidth || 1000) < 700;
   const ROOT = box;
   // ===== 자동 추천 =====
   const REC = (() => {
@@ -243,15 +244,21 @@
       const origTeam = S.team;
       const cache = new Map();
       let evals = 0;
-      const evalTeam = async (team, n, ordered) => {
+      const evalTeam = async (team, n, ordered, beat) => {
         const k = (ordered ? team.map(m => m.uid).join(',') + '|o' : key(team)) + '|' + n;
         if (cache.has(k)) return cache.get(k);
+        let cut = false;
         team.forEach(m => prep(m, tier, rankMode));
         S.team = team.map(m => m.uid);
         let sc = 0, w = 0;
-        for (let b = 0; b < n; b++) { G.healTeam(); team.forEach(m => prep(m, tier, rankMode)); const r = fight(BOSS, tier); if (r === null) { sc = -1; break; } sc += r; if (r === 1) w++; }
+        let done = 0;
+        for (let b = 0; b < n; b++) {
+          G.healTeam(); team.forEach(m => prep(m, tier, rankMode)); const r = fight(BOSS, tier); if (r === null) { sc = -1; break; } sc += r; if (r === 1) w++; done++;
+          // 남은 판을 다 이겨도 지금 최고를 못 넘으면 그만 (가지치기)
+          if (beat != null && (sc + (n - done)) / n <= beat) { cut = true; break; }
+        }
         team.forEach(unprep);
-        const res = { team: team.slice(), sc: sc / n, w, n };
+        const res = cut ? { team: team.slice(), sc: (sc + (n - done)) / n - 1e-6, w: Math.round(w * n / Math.max(1, done)), n, cut: true } : { team: team.slice(), sc: sc / n, w, n };
         cache.set(k, res);
         evals++;
         if (evals % 2 === 0) await new Promise(r => setTimeout(r, 0));
@@ -273,15 +280,15 @@
               if (team.includes(c)) continue;
               const t2 = team.slice(); t2[i] = c;
               if (!ok(t2)) continue;
-              const r = await evalTeam(t2, Q);
-              if (r.sc > cur.sc + 1e-9) { team = t2; cur = r; improved = true; }
+              const r = await evalTeam(t2, Q, false, cur.sc);
+              if (!r.cut && r.sc > cur.sc + 1e-9) { team = t2; cur = r; improved = true; }
               say(`🔍 조합 ${evals}개 확인… 지금 최고 ${Math.round(cur.w / cur.n * 100)}%`);
             }
           }
           if (!improved || window.__pcStop) break;
         }
         // 4) 상위 3개를 더 많이 돌려서 확정
-        const tops = [...cache.values()].filter(r => r.n === Q).sort((a, b) => b.sc - a.sc);
+        const tops = [...cache.values()].filter(r => r.n === Q && !r.cut).sort((a, b) => b.sc - a.sc);
         const uniq = []; const seen = new Set();
         for (const r of tops) { const k = key(r.team); if (seen.has(k)) continue; seen.add(k); uniq.push(r); if (uniq.length >= 3) break; }
         const finals = [];
@@ -291,7 +298,7 @@
         if (finals.length && finals[0].team.length > 1 && !window.__pcStop) {
           let bt = finals[0].team.slice();
           let br = await evalTeam(bt, Q * 2, true);
-          const tryT = async t2 => { if (window.__pcStop) return; const r = await evalTeam(t2, Q * 2, true); if (r.sc > br.sc + 1e-9) { bt = t2; br = r; } say(`🔀 출전 순서 맞추는 중… (${evals})`); };
+          const tryT = async t2 => { if (window.__pcStop) return; const r = await evalTeam(t2, Q * 2, true, br.sc); if (!r.cut && r.sc > br.sc + 1e-9) { bt = t2; br = r; } say(`🔀 출전 순서 맞추는 중… (${evals})`); };
           for (let i = 1; i < bt.length; i++) { const t2 = bt.slice(); [t2[0], t2[i]] = [t2[i], t2[0]]; await tryT(t2); }
           for (let i = 1; i < bt.length; i++) for (let j = i + 1; j < bt.length; j++) { const t2 = bt.slice(); [t2[i], t2[j]] = [t2[j], t2[i]]; await tryT(t2); }
           const fin = await evalTeam(bt, Math.max(30, Q * 4), true);
@@ -354,6 +361,7 @@
     };
   };
   recUI();
+  if (MOBILE) { try { $('.pcn').value = '30'; ROOT.querySelector('#pcrq').value = '6'; } catch (e) {} }
   const DLID = 'pcdl';
   // ===== 지하 탐사 =====
   (() => {
@@ -762,7 +770,7 @@
     btn.onclick = async () => {
       if (busy) return;
       const bossSel = q('.pcboss') || q('#boss'), tierSel = q('.pctier') || q('#tier'), nSel = q('.pcn') || q('#runs'), lvc = q('.pclv') || q('#lv100');
-      const BOSS = parseBoss(bossSel.value), tier = +tierSel.value, N = Math.max(30, +nSel.value), lv = lvc.checked;
+      const BOSS = parseBoss(bossSel.value), tier = +tierSel.value, N = MOBILE ? Math.min(20, +nSel.value) : Math.max(30, +nSel.value), lv = lvc.checked;
       const rows = qa('.pcm').map((inp, i) => ({ raw: inp.value.trim(), m: byLabel.get(inp.value.trim()), r: qa('.pcr')[i].value, t: qa('.pct')[i].value })).filter(x => x.raw);
       if (!rows.length || rows.some(x => !x.m)) { out.innerHTML = '<p>❌ 팀 칸을 목록에서 채워줘</p>'; return; }
       busy = true; btn.disabled = true; window.__pcStop = false;
@@ -970,10 +978,11 @@
     });
     const origTeam = S.team;
     S.team = mons.map(m => m.uid);
-    let w = 0, n = 0, err = '';
+    let w = 0, n = 0, err = '', early = false;
     window.__pcStop = false;
     for (let b = 0; b < N; b++) {
       if (window.__pcStop && n) break;
+      if (n >= 15 && (w === n || w === 0)) { early = true; break; }
       restore(); G.healTeam();
       let r;
       try { r = battle(BOSS, tier); } catch (e) { err = String(e).slice(0, 80); break; }
@@ -984,7 +993,7 @@
     reset(); st.zone = null; st.battle = null; S.team = origTeam;
     for (const m of added) { const j = S.mons.indexOf(m); if (j >= 0) S.mons.splice(j, 1); }
     busy = false;
-    $('#pcprog').textContent = err ? '❌ ' + err : '✅ 완료';
+    $('#pcprog').textContent = err ? '❌ ' + err : early ? `✅ 완료 (${n}판에서 결과가 확실해서 일찍 끝냄)` : '✅ 완료';
     if (!n) return;
     const desc = rows.map((x, i) => `${nm(mons[i].id)}${mons[i].shiny ? '★' : ''} R${x.r !== '' ? x.r : (mons[i].rank || 0)}${x.t === 'phys' ? '물' : x.t === 'spec' ? '특' : ''}`).join(' · ');
     const pct = Math.round(w / n * 100);
