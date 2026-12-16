@@ -436,7 +436,7 @@ function setup() {
       ...THEMES.map(t => [t.key, `${TK[t.key] || t.key} (${t.types.map(x => TY[x] || x).join('·')})`]),
     ];
     const wrap = document.createElement('div');
-    wrap.style.cssText = 'margin-top:12px;padding:8px;background:#effaf1;border-radius:8px';
+    wrap.id = 'secUG'; wrap.style.cssText = 'margin-top:12px;padding:8px;background:#effaf1;border-radius:8px';
     wrap.innerHTML = `<b>지하 탐사 시뮬</b>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
         <select id="ugth">${thOpts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
@@ -569,7 +569,7 @@ function setup() {
       let starts = [1]; try { starts = CR.starts() || [1]; } catch (e) {}
       const todayT = dayf.candy && dayf.candy.type;
       const w = document.createElement('div');
-      w.style.cssText = 'margin-top:12px;padding:8px;background:#fff7e6;border-radius:8px';
+      w.id = 'secCD'; w.style.cssText = 'margin-top:12px;padding:8px;background:#fff7e6;border-radius:8px';
       w.innerHTML = `<b>사탕공장 시뮬</b>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
           <select id="cdty">${types.map(t => `<option value="${t}" ${t === todayT ? 'selected' : ''}>${TYK[t] || t} 테마${t === todayT ? ` (${dayf.candy.day} 기준)` : ''}</option>`).join('')}</select>
@@ -629,7 +629,7 @@ function setup() {
       const bosses = BC.BOSSES || [143, 217, 463, 631, 317, 89, 518, 321, 71, 450, 306, 604, 473, 297, 214, 279];
       const tb = dayf.bloc || {};
       const w = document.createElement('div');
-      w.style.cssText = 'margin-top:12px;padding:8px;background:#fbeff6;border-radius:8px';
+      w.id = 'secBL'; w.style.cssText = 'margin-top:12px;padding:8px;background:#fbeff6;border-radius:8px';
       w.innerHTML = `<b>포켓블록 보스 시뮬</b>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
           <select id="blb">${bosses.map(b => `<option value="${b}" ${+b === +tb.boss ? 'selected' : ''}>${nm(b)}${+b === +tb.boss ? ` (${tb.day} 보스)` : ''}</option>`).join('')}</select>
@@ -804,6 +804,117 @@ function setup() {
         busy = false;
       };
     }
+  })();
+  // ===== 투자 효과 분석 =====
+  (() => {
+    const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
+    const U = A.Underground;
+    const TYK = { normal: '노말', fire: '불꽃', water: '물', grass: '풀', electric: '전기', ice: '얼음', fighting: '격투', poison: '독', ground: '땅', flying: '비행', psychic: '에스퍼', bug: '벌레', rock: '바위', ghost: '고스트', dragon: '드래곤', dark: '악', steel: '강철', fairy: '페어리' };
+    const TIERN = ['일반', '고급', '레어', '전설', '슈프림'];
+    const gemLabel = k => { const [t, g] = String(k).split(':'); return `${TYK[t] || t} ${TIERN[+g] || g}`; };
+    const runBtn = q('#pcrun') || q('#run');
+    if (!runBtn) return;
+    const btn = document.createElement('button');
+    btn.id = 'pcinvbtn'; btn.textContent = '🔎 누구를 키우면 오를까?';
+    runBtn.after(' ', btn);
+    const out = document.createElement('div'); out.id = 'pcinv';
+    (q('#pcres') || q('#results')).before(out);
+    let busy = false;
+    btn.onclick = async () => {
+      if (busy) return;
+      const bossSel = q('.pcboss') || q('#boss'), tierSel = q('.pctier') || q('#tier'), nSel = q('.pcn') || q('#runs'), lvc = q('.pclv') || q('#lv100');
+      const BOSS = parseBoss(bossSel.value), tier = +tierSel.value, N = Math.max(30, +nSel.value), lv = lvc.checked;
+      const rows = qa('.pcm').map((inp, i) => ({ raw: inp.value.trim(), m: byLabel.get(inp.value.trim()), r: qa('.pcr')[i].value, t: qa('.pct')[i].value })).filter(x => x.raw);
+      if (!rows.length || rows.some(x => !x.m)) { out.innerHTML = '<p>❌ 팀 칸을 목록에서 채워줘</p>'; return; }
+      busy = true; btn.disabled = true;
+      if (!isLeague(BOSS)) { try { history.replaceState(null, '', location.pathname + '?megaraid=' + BOSS); } catch (e) {} }
+      if (typeof BOSS_NOW !== 'undefined') BOSS_NOW = BOSS;
+      const mons = rows.map(x => x.m);
+      const added = mons.filter(m => !S.mons.includes(m)); added.forEach(m => S.mons.push(m));
+      const snap = mons.map(m => BASE.get(m.uid) || JSON.stringify(m));
+      const origTeam = S.team;
+      const eff = i => { const o = JSON.parse(snap[i]); const x = rows[i]; return { rank: x.r !== '' ? +x.r : (o.rank || 0), taste: x.t === 'none' ? null : (x.t ? TASTE[x.t] : o.taste || null), level: lv ? Math.max(100, o.level) : o.level, o }; };
+      const apply = ov => mons.forEach((m, i) => {
+        const o = JSON.parse(snap[i]); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o);
+        const e = eff(i); m.rank = e.rank; if (e.taste) m.taste = e.taste; else delete m.taste; m.level = e.level;
+        if (ov && ov.i === i) { if (ov.rank != null) m.rank = ov.rank; if (ov.taste) m.taste = TASTE[ov.taste]; if (ov.level) m.level = ov.level; }
+      });
+      const rate = async ov => {
+        S.team = mons.map(m => m.uid); let w = 0;
+        for (let b = 0; b < N; b++) { apply(ov); G.healTeam(); if (battle(BOSS, tier)) w++; if (b % 5 === 4) await new Promise(r => setTimeout(r, 0)); }
+        return w / N;
+      };
+      const say = t => { out.innerHTML = `<p style="font-size:12px">${t}</p>`; };
+      say('⏳ 지금 승률 계산 중…');
+      const base = await rate(null);
+      const vars = [];
+      mons.forEach((m, i) => {
+        const e = eff(i);
+        if (e.rank < 5) vars.push({ i, rank: e.rank + 1, what: `R${e.rank}→R${e.rank + 1}`, kind: 'rank', from: e.rank });
+        if (e.rank + 1 < Math.min(5, tier)) vars.push({ i, rank: Math.min(5, tier), what: `R${e.rank}→R${Math.min(5, tier)}`, kind: 'rank', from: e.rank });
+        if (!e.taste) { const s = G.statsOf({ ...e.o, level: 100 }); vars.push({ i, taste: s.atk >= s.spa ? 'phys' : 'spec', what: `포켓블록 ${s.atk >= s.spa ? '물리' : '특수'} +20%`, kind: 'taste' }); }
+        if (e.level < 100) vars.push({ i, level: 100, what: `Lv${e.level}→Lv100`, kind: 'level' });
+      });
+      const res = [];
+      for (let k = 0; k < vars.length; k++) {
+        say(`⏳ 경우 ${k + 1}/${vars.length} 계산 중… (지금 승률 ${Math.round(base * 100)}%)`);
+        res.push({ ...vars[k], p: await rate(vars[k]) });
+      }
+      apply(null); mons.forEach((m, i) => { const o = JSON.parse(snap[i]); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); });
+      S.team = origTeam; st.zone = null; st.battle = null; st.league = null;
+      added.forEach(m => { const j = S.mons.indexOf(m); if (j >= 0) S.mons.splice(j, 1); });
+      res.sort((a, b) => b.p - a.p);
+      const cost = v => {
+        if (v.kind !== 'rank' || !U || !U.rankOf) return '';
+        try {
+          const o = JSON.parse(snap[v.i]);
+          let need = 0; for (let r = v.from + 1; r <= v.rank; r++) need += r;
+          const info = U.rankOf({ ...o, rank: v.from });
+          const kinds = (info.kinds || []).map(k => `${gemLabel(k.key)} ${k.have}개`).join(' / ');
+          return ` · 주얼 ${need}개 필요 (보유: ${kinds})`;
+        } catch (e) { return ''; }
+      };
+      out.innerHTML = `<div style="margin:8px 0;padding:8px;border:1px solid #dfe3ee;border-radius:8px">
+        <b>투자 효과</b> <span style="font-size:12px;color:#666">지금 ${Math.round(base * 100)}% · 각 ${N}판 · 한 마리씩만 바꿨을 때</span>
+        ${res.map(v => { const o = JSON.parse(snap[v.i]); const d = Math.round((v.p - base) * 100); const p = Math.round(v.p * 100);
+          return `<div style="margin:6px 0"><div style="font-size:13px"><b>${nm(o.id)}${o.shiny ? '★' : ''}</b> ${v.what} → <b>${p}%</b> <span style="color:${d > 0 ? '#16a34a' : d < 0 ? '#dc2626' : '#666'}">(${d > 0 ? '+' : ''}${d}%p)</span><span style="font-size:11px;color:#666">${cost(v)}</span></div>
+          <div style="height:6px;background:#eef1fb;border-radius:3px"><div style="height:6px;width:${p}%;background:${d > 0 ? '#4a6cf7' : '#c7cbe0'};border-radius:3px"></div></div></div>`; }).join('')}
+        <div style="font-size:11px;color:#666">±5%p 정도는 운 차이일 수 있어. 판 수를 늘리면 더 정확해.</div></div>`;
+      busy = false; btn.disabled = false;
+    };
+  })();
+
+  // ===== 탭 UI =====
+  (() => {
+    const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
+    if (!host || host.querySelector('.pctabs')) return;
+    const secs = [['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
+    const keep = new Set(ROOT === document ? [] : [...host.children].slice(0, 3));
+    const el = document.createElement('div'); el.id = 'secEL';
+    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL)$/.test(c.id)).forEach(c => el.appendChild(c));
+    const bar = document.createElement('div'); bar.className = 'pctabs';
+    bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('');
+    const first = host.querySelector('#secUG,#secCD,#secBL');
+    host.insertBefore(bar, first); host.insertBefore(el, first);
+    const style = document.createElement('style');
+    style.textContent = `
+      .pctabs{display:flex;gap:4px;position:sticky;top:${ROOT === document ? 0 : -12}px;background:#fff;padding:6px 0;margin:6px 0;z-index:5}
+      .pctabs button{flex:1;min-width:0;border:1px solid #c9d2f5;background:#f3f5ff;border-radius:8px;padding:8px 2px;font-weight:700;cursor:pointer;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .pctabs button.on{background:#4a6cf7;color:#fff;border-color:#4a6cf7}
+      #secUG,#secCD,#secBL{margin-top:4px!important}
+      #pcsim button,#stepSim button{border-radius:8px;border:1px solid #ccd3e6;background:#fff;padding:5px 10px;cursor:pointer;min-height:34px;font-size:13px}
+      #pcsim select,#pcsim input:not([type=checkbox]){border:1px solid #ccd3e6;border-radius:6px;padding:4px 6px;min-height:34px;font-size:13px;background:#fff}
+      #pcsim #pcrun,#run,#pcrec,#ugrec,#cdrec,#blrec{background:#4a6cf7!important;color:#fff!important;border:0!important;font-weight:700}
+      #pcsim .pctabs button.on,#stepSim .pctabs button.on{background:#4a6cf7;color:#fff;border-color:#4a6cf7}
+      #pcsim .pctabs button,#stepSim .pctabs button{background:#f3f5ff}
+    `;
+    host.appendChild(style);
+    const show = id => {
+      secs.forEach(([s]) => { const n = host.querySelector('#' + s); if (n) n.style.display = s === id ? '' : 'none'; });
+      bar.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === id));
+    };
+    bar.onclick = e => { const s = e.target.closest('button')?.dataset.s; if (s) show(s); };
+    show('secEL');
   })();
   let busy = false;
   $('#run').onclick = async () => {
