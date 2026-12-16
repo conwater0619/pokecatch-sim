@@ -56,6 +56,8 @@
 
   A.STORY.KALOS_PREVIEW = true;
   const G = A.Game, S = G.S, st = A.Adventure.state;
+  // 세이브 복사용: 시뮬 돌리기 전 상태 그대로 보관 (폰은 세이브가 다른 곳에 저장돼 있을 수 있음)
+  try { window.__pcSaveRaw = window.__pcSaveRaw || JSON.stringify(S); } catch (e) {}
   // 처음 상태 원본 보관 (시뮬 후 항상 이걸로 되돌림)
   window.__pcBase = window.__pcBase || new Map(G.ownedMons().map(m => [m.uid, JSON.stringify(m)]));
   const BASE = window.__pcBase;
@@ -116,6 +118,7 @@
   $('#pcx').onclick = () => { box.style.display = 'none'; };
   $('#pccopy').onclick = async () => {
     let raw = null; try { raw = Storage.prototype.getItem.call(window.localStorage, 'gachamon-save-v1'); } catch (e) {}
+    if (!raw) raw = window.__pcSaveRaw || null;
     if (!raw) { $('#pccopymsg').textContent = '세이브를 못 찾았어'; return; }
     try { await navigator.clipboard.writeText(raw); $('#pccopymsg').textContent = '✅ 복사됨 — 앱에서 [붙여넣기]'; }
     catch (e) { const ta = document.createElement('textarea'); ta.value = raw; box.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e2) {} ta.remove(); $('#pccopymsg').textContent = ok ? '✅ 복사됨 — 앱에서 [붙여넣기]' : '복사가 막혔어'; }
