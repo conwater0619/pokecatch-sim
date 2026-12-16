@@ -617,6 +617,109 @@ function setup() {
       say(window.__pcStop ? `⏹ 중지함 — 지금까지 ${evals}개 중 최고 결과` : `✅ 조합 ${evals}개 확인 완료 (추천 3개)`);
       busy = false;
     };
+    // ===== 오늘 4칸 한 번에 짜기 + 시작층 추천 =====
+    {
+      const GW = [1, 3, 9, 27, 81];  // 원석 가치 (아래 등급 3개 = 위 등급 1개)
+      const GN = ['일반', '고급', '레어', '전설', '슈프림'];
+      const box = document.createElement('div');
+      box.style.cssText = 'margin:8px 0;padding:6px;border:1px dashed #9fd3ab;border-radius:8px';
+      box.innerHTML = `<b>🗺 오늘 4칸 한 번에 짜기</b> <span style="font-size:11px;color:#666">오늘 뜬 테마 ${slotTh.map(k => TK[k] || k).join('·')} — 칸마다 겹치지 않게 3마리씩 고르고, 시작층별 보상까지 비교해</span>
+        <div style="margin:4px 0"><select id="ug4q"><option value="8">빠르게</option><option value="11" selected>보통</option><option value="14">꼼꼼히</option></select> <button id="ug4run">4칸 짜기</button> <span id="ug4msg" style="font-size:12px"></span></div>
+        <div id="ug4out"></div>`;
+      q('#ugout').before(box);
+      const repsOf = key => {
+        const th = U.themeOf(key), reps = [];
+        for (const ty of th.types || []) {
+          const c = Object.values(G.DEX).filter(d => d && d.types && d.types[0] === ty && !d.legendary && !d.mythical && !d.mega && d.stats)
+            .sort((a, b) => Object.values(b.stats).reduce((x, y) => x + y, 0) - Object.values(a.stats).reduce((x, y) => x + y, 0)).slice(0, 2);
+          reps.push(...c.map(d => d.id));
+        }
+        return reps;
+      };
+      const lootSum = r => {
+        let money = 0; const geo = [0, 0, 0, 0, 0];
+        for (const fl of (r && r.loot) || []) for (const x of fl) { if (x.k === 'money') money += x.n || 0; else if (x.k === 'geode') { const t = +(x.t ?? x.tier ?? x.g ?? 0); geo[t] = (geo[t] || 0) + (x.n || 1); } }
+        return { money, geo, gv: geo.reduce((a, n, i) => a + n * GW[i], 0) };
+      };
+      const runLoot = async (mons, key, start, n) => {
+        const th = U.themeOf(key), out = [];
+        for (let i = 0; i < n; i++) {
+          if (window.__pcStop && out.length) break;
+          let r = null; try { r = await U.simulate(mons.map(clone), th, start, null); } catch (e) {}
+          out.push({ floors: (r && r.floors) || 0, ...lootSum(r) });
+          await new Promise(res => setTimeout(res, 0));
+        }
+        const avg = f => out.reduce((a, x) => a + f(x), 0) / out.length;
+        return { floors: avg(x => x.floors), money: avg(x => x.money), gv: avg(x => x.gv), geo: [0, 1, 2, 3, 4].map(i => avg(x => x.geo[i])), n: out.length };
+      };
+      let busy4 = false;
+      q('#ug4run').onclick = async () => {
+        if (busy4 || busy) return;
+        if (!slotTh.length) { q('#ug4msg').textContent = '❌ 오늘 테마를 못 읽었어'; return; }
+        busy4 = true; window.__pcStop = false;
+        const say = t => { q('#ug4msg').textContent = t; };
+        const PN = +q('#ug4q').value;
+        const skip = q('#ugskip').checked ? usedToday() : {};
+        const best = new Map();
+        for (const m of own) { if (skip[m.uid]) continue; const o = clone(m), k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level; const c = best.get(o.id); if (!c || k > c.k) best.set(o.id, { m, k }); }
+        const cands = [...best.values()].map(x => x.m);
+        // 테마별 화력 점수
+        const scoredBy = {};
+        for (const key of slotTh) {
+          const reps = repsOf(key);
+          scoredBy[key] = cands.map(m => { let v = 0; for (const id of reps) { try { v += A.Adventure.counterValue(clone(m), { id, level: 100, boss: false }) || 0; } catch (e) {} } return { m, v }; }).sort((a, b) => b.v - a.v);
+        }
+        // 쓸 만한 후보가 적은 테마부터 (센 포켓몬을 먼저 뺏기지 않게)
+        const order = slotTh.map((key, i) => ({ key, i, scarce: scoredBy[key].filter(x => x.v >= scoredBy[key][0].v * 0.8).length })).sort((a, b) => a.scarce - b.scarce);
+        const taken = new Set(), plans = [];
+        const ok = t => t.filter(m => isMega(m.id)).length <= 1;
+        let evals = 0;
+        try {
+          for (const { key, i } of order) {
+            if (window.__pcStop) break;
+            const pool = scoredBy[key].map(x => x.m).filter(m => !taken.has(m.uid)).slice(0, PN);
+            let team = []; for (const m of pool) { if (team.length >= 3) break; if (ok([...team, m])) team.push(m); }
+            const cache = new Map();
+            const ev = async t => { const k = t.map(m => m.uid).sort().join(','); if (cache.has(k)) return cache.get(k); const r = await runMany(t, key, 1, 2); cache.set(k, r); evals++; return r; };
+            let cur = await ev(team);
+            for (let s = 0; s < team.length; s++) for (const c of pool) {
+              if (window.__pcStop) break;
+              if (team.includes(c)) continue;
+              const t2 = team.slice(); t2[s] = c; if (!ok(t2)) continue;
+              const r = await ev(t2); if (r.avg > cur.avg) { team = t2; cur = r; }
+              say(`🔍 ${i + 1}번 칸 ${TK[key] || key} · 조합 ${evals}개… 최고 ${Math.round(cur.avg)}층`);
+            }
+            team.forEach(m => taken.add(m.uid));
+            // 시작층별 보상 비교
+            const per = [];
+            for (const st0 of starts) {
+              if (window.__pcStop) break;
+              say(`💰 ${i + 1}번 칸 ${TK[key] || key} · ${st0}층 시작 보상 계산…`);
+              per.push({ start: st0, ...(await runLoot(team, key, st0, 3)) });
+            }
+            const okStarts = per.filter(p => p.floors > p.start + 10);
+            const bestG = okStarts.slice().sort((a, b) => (b.gv - a.gv) || (b.money - a.money))[0] || per[0];
+            const bestM = okStarts.slice().sort((a, b) => b.money - a.money)[0] || per[0];
+            plans.push({ key, i, team, per, bestG, bestM });
+          }
+        } finally { busy4 = false; }
+        plans.sort((a, b) => a.i - b.i);
+        const geoTxt = g => g.map((n, k) => n >= 0.05 ? `${GN[k]} ${n.toFixed(1)}` : '').filter(Boolean).join(' · ') || '없음';
+        q('#ug4out').innerHTML = plans.map((p, pi) => `<div style="border-top:1px solid #cde5d2;padding:6px 0">
+          <b>${p.i + 1}번 칸 · ${TK[p.key] || p.key}</b> → <b style="color:#15803d">${p.bestG.start}층에서 시작</b> <span style="font-size:12px;color:#666">(평균 ${Math.round(p.bestG.floors)}층 도달)</span> <button class="ug4use" data-i="${pi}">넣기</button><br>
+          <span style="font-size:13px">${p.team.map(m => { const o = clone(m); return `${nm(o.id)}${o.shiny ? '★' : ''} R${o.rank || 0}`; }).join(' · ')}</span>
+          <table style="width:100%;font-size:11px;border-collapse:collapse;margin-top:3px"><tr style="color:#666"><td>시작</td><td>도달</td><td>원석 (평균 개수)</td><td>돈</td></tr>
+          ${p.per.map(x => `<tr style="${x === p.bestG ? 'background:#e9fbe9;font-weight:700' : ''}"><td>${x.start}층</td><td>${Math.round(x.floors)}</td><td>${geoTxt(x.geo)}</td><td>${Math.round(x.money / 1e4)}만${x === p.bestM ? ' 💰' : ''}</td></tr>`).join('')}</table></div>`).join('')
+          + `<div style="font-size:11px;color:#666;margin-top:4px">초록 줄 = 원석 가치(아래 등급 3개 = 위 등급 1개로 환산)가 제일 큰 시작층 · 💰 = 돈이 제일 많은 시작층 · 시작층마다 3번씩만 돌려서 원석 개수는 운 차이가 커 · 시작층은 그 층 기록이 있어야 고를 수 있어</div>`;
+        qa('.ug4use').forEach(b => b.onclick = () => {
+          const p = plans[+b.dataset.i];
+          qa('.ugm').forEach((x, k) => { x.value = p.team[k] ? label(p.team[k]) : ''; qa('.ugpin')[k].checked = false; });
+          const ths = q('#ugth'); if (ths) ths.value = p.key;
+          const sts = q('#ugst'); if (sts) sts.value = String(p.bestG.start);
+        });
+        say(window.__pcStop ? '⏹ 중지 — 거기까지 짠 결과' : `✅ 4칸 완료 (조합 ${evals}개 확인)`);
+      };
+    }
   })();
   // ===== 사탕공장 · 포켓블록 보스 =====
   (() => {
