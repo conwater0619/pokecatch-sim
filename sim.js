@@ -552,10 +552,16 @@
     {
       const GW = [1, 3, 9, 27, 81];  // 원석 가치 (아래 등급 3개 = 위 등급 1개)
       const GN = ['일반', '고급', '레어', '전설', '슈프림'];
+      // 도달층별 시작층 보상표: 아주 센 가상 팀(Lv150 전설 3마리)으로 시작층마다 18번씩 400층까지 돌린 평균 (2026-12-17, 게임 v0.6.25x)
+      // [돈(천원), 일반, 고급, 레어, 전설, 슈프림 원석 개수] — 시작층 S에서 출발해 N층에서 끝났을 때
+      const UGT = {"1":{"50":[33,0.7,0.4,0,0,0],"75":[63,1,1,0.1,0,0],"100":[103,1.4,1.7,0.4,0,0],"125":[153,1.6,2.2,1,0.2,0],"150":[206,1.6,2.7,1.6,0.3,0],"175":[267,1.7,3.3,2.4,0.4,0.1],"200":[328,1.7,3.8,3.1,0.9,0.1],"225":[390,1.8,4.2,3.4,1.4,0.2],"250":[451,1.9,4.5,3.9,1.8,0.2],"275":[513,2.1,4.9,4.3,2.1,0.2],"300":[573,2.6,5.3,4.9,2.9,0.2],"325":[636,2.8,5.7,5.4,3.1,0.3],"350":[698,3,6.3,5.9,3.6,0.3],"375":[759,3.1,6.7,6.3,3.9,0.4],"400":[819,3.1,7.4,6.9,4.2,0.4]},"25":{"50":[23,0.6,0.6,0,0,0],"75":[53,0.7,1.1,0.2,0,0],"100":[93,1.1,1.4,0.6,0.1,0],"125":[143,1.3,1.9,1.4,0.1,0],"150":[193,1.4,2.1,1.9,0.3,0],"175":[255,1.5,2.6,2.4,0.7,0],"200":[316,1.7,3.2,3.2,0.8,0],"225":[377,1.9,3.8,3.6,1,0.2],"250":[438,2,4.3,4,1.3,0.2],"275":[499,2.1,4.7,4.3,1.6,0.2],"300":[560,2.2,5.3,4.6,1.9,0.2],"325":[622,2.4,5.4,5,2.2,0.3],"350":[684,2.6,6.2,5.7,2.6,0.3],"375":[746,2.7,6.4,6.1,2.8,0.4],"400":[807,2.7,6.8,6.6,3.3,0.4]},"50":{"75":[33,0.3,0.4,0.3,0,0],"100":[75,0.8,1.1,0.8,0,0],"125":[127,0.9,1.3,1.5,0,0],"150":[181,1.2,1.7,2.1,0.3,0],"175":[246,1.4,2,2.4,0.7,0],"200":[310,1.6,2.4,2.9,1.4,0],"225":[376,1.7,2.6,3.6,1.8,0.1],"250":[439,1.9,3.4,4.5,2.3,0.1],"275":[503,2,3.9,4.9,2.8,0.1],"300":[568,2.3,4.3,5.3,3.2,0.1],"325":[633,2.4,4.7,5.8,3.6,0.2],"350":[698,2.6,5.2,6.2,3.8,0.3],"375":[761,2.7,5.7,6.6,4.2,0.3],"400":[825,2.8,6,7.2,4.6,0.3]},"75":{"100":[45,0.4,0.6,0.3,0.1,0],"125":[100,0.5,0.9,0.6,0.3,0],"150":[156,0.7,1.3,1,0.4,0],"175":[226,1,1.6,1.4,0.8,0.1],"200":[295,1.1,2.1,2.2,1.3,0.1],"225":[363,1.3,2.7,2.7,1.8,0.1],"250":[432,1.5,3.1,3.4,2.3,0.1],"275":[500,1.5,3.4,3.7,2.7,0.2],"300":[568,1.7,3.8,4.3,3.1,0.2],"325":[636,1.8,4.2,4.7,3.6,0.2],"350":[706,2,4.7,5.2,3.7,0.2],"375":[772,2.1,4.8,5.4,4.1,0.3],"400":[840,2.2,5.3,5.8,4.6,0.4]},"100":{"125":[60,0.2,0.8,0.4,0.2,0],"150":[120,0.5,1.3,1.4,0.4,0],"175":[191,0.6,1.6,2.1,0.8,0],"200":[261,0.7,2.4,2.7,1.1,0],"225":[333,0.7,2.9,3.6,1.7,0.1],"250":[403,0.9,3.6,4.5,2.1,0.2],"275":[474,1.1,3.9,5,2.5,0.2],"300":[547,1.2,4.3,5.7,3,0.2],"325":[617,1.5,4.7,6.4,3.3,0.2],"350":[689,1.8,5,7.3,4,0.2],"375":[759,2,5.3,7.6,4.4,0.2],"400":[829,2.2,5.9,8.6,4.9,0.2]},"150":{"175":[83,0.2,0.7,0.4,0.4,0],"200":[164,0.3,1.2,1.2,0.9,0],"225":[243,0.3,1.8,2,1.2,0.1],"250":[324,0.5,2.4,2.6,1.8,0.1],"275":[403,0.8,2.7,3.3,2.4,0.2],"300":[483,1.2,3.2,3.7,2.7,0.2],"325":[563,1.4,3.8,4.4,3.1,0.2],"350":[642,1.5,4.5,5.1,3.4,0.2],"375":[723,1.9,4.9,5.8,3.7,0.3],"400":[804,2.2,5.6,6.4,4.1,0.4]}};
+      const bucket = f => Math.max(100, Math.min(400, Math.round(f / 25) * 25));
+      const recStart = f => (f >= 240 ? 100 : 1);
+      const tabRow = (st0, f) => { const r = (UGT[st0] || {})[bucket(f)]; return r ? { money: r[0] * 1000, geo: r.slice(1) } : null; };
       const box = document.createElement('div');
       box.style.cssText = 'margin:8px 0;padding:6px;border:1px dashed #9fd3ab;border-radius:8px';
       box.innerHTML = `<b>🗺 오늘 4칸 한 번에 짜기</b> <span style="font-size:11px;color:#666">오늘 뜬 테마 ${slotTh.map(k => TK[k] || k).join('·')} — 칸마다 겹치지 않게 3마리씩 고르고, 시작층별 보상까지 비교해</span>
-        <div style="margin:4px 0"><select id="ug4q"><option value="8">빠르게</option><option value="11" selected>보통</option><option value="14">꼼꼼히</option></select> <select id="ug4n" title="시작층마다 몇 번씩 돌려서 원석 평균을 낼지"><option value="5">시작층당 5번</option><option value="10">10번</option><option value="20" selected>20번 (정확)</option></select> <button id="ug4run">4칸 짜기</button> <span id="ug4msg" style="font-size:12px"></span></div>
+        <div style="margin:4px 0"><select id="ug4q"><option value="8">빠르게</option><option value="11" selected>보통</option><option value="14">꼼꼼히</option></select> <select id="ug4n" title="시작층 추천 방법"><option value="0" selected>시작층: 평균표로 추천 (빠름)</option><option value="10">내 팀으로 시작층마다 10번</option><option value="20">내 팀으로 20번</option></select> <button id="ug4run">4칸 짜기</button> <button id="ug4tab">도달층별 시작층 표</button> <span id="ug4msg" style="font-size:12px"></span></div>
         <div id="ug4out"></div>`;
       q('#ugout').before(box);
       const repsOf = key => {
@@ -584,6 +590,16 @@
         return { floors: avg(x => x.floors), money: avg(x => x.money), gv: avg(x => x.gv), geo: [0, 1, 2, 3, 4].map(i => avg(x => x.geo[i])), n: out.length };
       };
       let busy4 = false;
+      q('#ug4tab').onclick = () => {
+        const sts = [1, 25, 50, 75, 100, 150], rows = [];
+        for (let N = 100; N <= 400; N += 25) {
+          const cells = sts.map(st0 => { const r = (UGT[st0] || {})[N]; if (!r) return '<td style="color:#ccc">-</td>'; const gv = r.slice(1).reduce((a, n, k) => a + n * GW[k], 0); return `<td style="${st0 === recStart(N) ? 'background:#e9fbe9;font-weight:700' : ''}">${Math.round(gv)}<br><span style="font-size:10px;color:#888">${r[0]}천원</span></td>`; }).join('');
+          rows.push(`<tr><td><b>${N}층</b></td>${cells}</tr>`);
+        }
+        q('#ug4out').innerHTML = `<div style="font-size:12px;margin:4px 0"><b>도달층별 시작층 보상</b> — 숫자는 원석 가치(일반1·고급3·레어9·전설27·슈프림81), 아래는 돈. 초록 = 추천</div>
+          <table style="width:100%;font-size:11px;border-collapse:collapse;text-align:center"><tr style="color:#666"><td>도달</td>${sts.map(x => `<td>${x}층 시작</td>`).join('')}</tr>${rows.join('')}</table>
+          <div style="font-size:11px;color:#666;margin-top:4px">아주 센 가상 팀으로 시작층마다 18번씩 400층까지 돌린 평균 · 차이가 10% 안쪽이면 운 차이 수준 · 240층 미만은 1층 시작이 원석·돈 둘 다 거의 최고, 240층 이상은 100층 시작이 원석(특히 레어·전설) 조금 더 · 150층 시작은 어디서도 1등이 아님</div>`;
+      };
       q('#ug4run').onclick = async () => {
         if (busy4 || busy) return;
         if (!slotTh.length) { q('#ug4msg').textContent = '❌ 오늘 테마를 못 읽었어'; return; }
@@ -623,6 +639,17 @@
             team.forEach(m => taken.add(m.uid));
             // 시작층별 보상 비교
             const per = [];
+            const NR = +((q('#ug4n') || {}).value || 0);
+            if (!NR) {
+              say(`📏 ${i + 1}번 칸 ${TK[key] || key} · 도달층 확인 (5번)…`);
+              const reach = await runMany(team, key, 1, 5);
+              for (const st0 of starts) { if (st0 >= reach.avg - 10) continue; const t = tabRow(st0, reach.avg); if (t) per.push({ start: st0, floors: reach.avg, money: t.money, geo: t.geo, gv: t.geo.reduce((a, n, k) => a + n * GW[k], 0), table: true }); }
+              const want = starts.filter(x => x <= recStart(reach.avg)).pop() || 1;
+              const bestG = per.find(x => x.start === want) || per[0];
+              const bestM = per.slice().sort((a, b) => b.money - a.money)[0] || per[0];
+              plans.push({ key, i, team, per, bestG, bestM, reach: reach.avg });
+              continue;
+            }
             for (const st0 of starts) {
               if (window.__pcStop) break;
               say(`💰 ${i + 1}번 칸 ${TK[key] || key} · ${st0}층 시작 보상 계산 (${(q('#ug4n') || {}).value || 5}번씩)…`);
@@ -639,9 +666,9 @@
         q('#ug4out').innerHTML = plans.map((p, pi) => `<div style="border-top:1px solid #cde5d2;padding:6px 0">
           <b>${p.i + 1}번 칸 · ${TK[p.key] || p.key}</b> → <b style="color:#15803d">${p.bestG.start}층에서 시작</b> <span style="font-size:12px;color:#666">(평균 ${Math.round(p.bestG.floors)}층 도달)</span> <button class="ug4use" data-i="${pi}">넣기</button><br>
           <span style="font-size:13px">${p.team.map(m => { const o = clone(m); return `${nm(o.id)}${o.shiny ? '★' : ''} R${o.rank || 0}`; }).join(' · ')}</span>
-          <table style="width:100%;font-size:11px;border-collapse:collapse;margin-top:3px"><tr style="color:#666"><td>시작</td><td>도달</td><td>원석 (평균 개수)</td><td>돈</td></tr>
+          <table style="width:100%;font-size:11px;border-collapse:collapse;margin-top:3px"><tr style="color:#666"><td>시작</td><td>도달</td><td>원석 (평균 개수)</td><td>돈</td></tr>${p.reach ? `<tr><td colspan="4" style="color:#888">평균표 기준 (내 팀 도달 ${Math.round(p.reach)}층 ≈ ${bucket(p.reach)}층 줄)</td></tr>` : ''}
           ${p.per.map(x => `<tr style="${x === p.bestG ? 'background:#e9fbe9;font-weight:700' : ''}"><td>${x.start}층</td><td>${Math.round(x.floors)}</td><td>${geoTxt(x.geo)}</td><td>${Math.round(x.money / 1e4)}만${x === p.bestM ? ' 💰' : ''}</td></tr>`).join('')}</table></div>`).join('')
-          + `<div style="font-size:11px;color:#666;margin-top:4px">초록 줄 = 원석 가치(아래 등급 3개 = 위 등급 1개로 환산)가 제일 큰 시작층 · 💰 = 돈이 제일 많은 시작층 · 시작층마다 고른 횟수만큼 돌린 평균이야 (5번이면 슈프림 원석 하나에 순위가 바뀔 수 있어서 20번 추천) · 시작층은 그 층 기록이 있어야 고를 수 있어</div>`;
+          + `<div style="font-size:11px;color:#666;margin-top:4px">📏 평균표 규칙: 도달 240층 미만이면 1층 시작, 240층 이상이면 100층 시작 (50층도 거의 같음, 150층은 손해) · 초록 줄 = 원석 가치(아래 등급 3개 = 위 등급 1개로 환산)가 제일 큰 시작층 · 💰 = 돈이 제일 많은 시작층 · 시작층마다 고른 횟수만큼 돌린 평균이야 (5번이면 슈프림 원석 하나에 순위가 바뀔 수 있어서 20번 추천) · 시작층은 그 층 기록이 있어야 고를 수 있어</div>`;
         qa('.ug4use').forEach(b => b.onclick = () => {
           const p = plans[+b.dataset.i];
           qa('.ugm').forEach((x, k) => { x.value = p.team[k] ? label(p.team[k]) : ''; qa('.ugpin')[k].checked = false; });
