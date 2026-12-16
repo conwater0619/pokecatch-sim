@@ -1207,24 +1207,124 @@
     };
   })();
 
+  // ===== 게임코너 슬롯 (고정 난수 예측) =====
+  (() => {
+    const q = s => ROOT.querySelector(s);
+    const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
+    if (!G.fixedRoll) return;
+    const REELS = ['seven berry psy koki pika bar magneti berry psy koki seven pika magneti berry koki psy bar pika magneti berry', 'bar psy seven koki berry magneti pika koki psy bar berry magneti seven pika koki psy berry magneti pika koki', 'koki seven psy berry magneti pika bar koki psy berry magneti psy pika koki bar berry magneti psy pika koki'].map(x => x.split(' '));
+    const LE = REELS[0].length;
+    const PAY = { seven: 220, bar: 66, pika: 15, magneti: 12, psy: 10, koki: 8, berry: 6 };
+    const SYM = { seven: '7', bar: 'BAR', pika: '피카츄', magneti: '코일', psy: '고라파덕', koki: '콘치', berry: '열매' };
+    const LINES = [[1, 1, 1], [0, 0, 0], [2, 2, 2], [0, 1, 2], [2, 1, 0]];
+    const NL = { 1: 1, 2: 3, 3: 5 };
+    const BETS = [1, 5, 10, 50, 100, 250];
+    const md = (a, n) => ((a % n) + n) % n;
+    const spin = (key, n, ua) => {
+      const st = [0, 1, 2].map(r => Math.min(LE - 1, Math.floor(G.fixedRoll('slot', key + ':' + n, r) * LE)));
+      const g = st.map((p, r) => [0, 1, 2].map(t => REELS[r][md(p + t, LE)]));
+      let tot = 0, big = '';
+      for (const L of LINES.slice(0, NL[ua])) {
+        const x = L.map((t, k) => g[k][t]);
+        if (x[0] === x[1] && x[1] === x[2]) { tot += PAY[x[0]]; if (PAY[x[0]] > (PAY[big] || 0)) big = x[0]; }
+        else if (x[0] === 'berry' && x[1] === 'berry') tot += 2;
+        else if (x[0] === 'koki' && x[1] === 'koki') tot += 1;
+      }
+      return { tot, big };
+    };
+    const readSave = () => {
+      try {
+        const raw = localStorage.getItem('gachamon-save-v1');
+        if (raw) { const j = JSON.parse(raw); const sv = A.SaveWire && A.SaveWire.unpack ? A.SaveWire.unpack(j) : j; if (sv && sv.casino) return sv; }
+      } catch (e) {}
+      return S;
+    };
+    const fmt = n => Math.round(n).toLocaleString('ko-KR');
+    const w = document.createElement('div');
+    w.id = 'secSL'; w.style.cssText = 'margin-top:12px;padding:8px;background:#fff7e6;border-radius:8px';
+    w.innerHTML = `<b>게임코너 슬롯 계산기</b>
+      <div style="font-size:12px;color:#555;margin:4px 0">슬롯 결과는 <b>배팅 × 줄 수</b> 조합마다 정해진 순서대로 나와 (고정 난수). 그래서 조합마다 다음에 뭐가 나올지 미리 계산할 수 있어. 한 판 값은 2,500원 × 배팅이고, 줄 수는 값이 똑같아서 보통 5줄이 이득이야.</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0">
+        <label style="font-size:12px">목표 코인 <input id="slgoal" type="number" min="0" step="100" value="5000" style="width:80px"></label>
+        <label style="font-size:12px">쓸 돈 최대 <input id="slbud" type="number" min="0" step="1000000" style="width:110px" placeholder="비우면 가진 돈"></label>
+        <label style="font-size:12px">미리보기 <select id="sllook"><option>200</option><option selected>500</option><option>1000</option></select>판</label>
+        <button id="slrun">계산</button></div>
+      <div id="slout" style="font-size:13px"></div>
+      <div style="font-size:11px;color:#666;margin-top:6px">게임에서 슬롯을 돌린 뒤엔 시뮬 페이지를 새로고침하고 북마크를 다시 눌러야 순서가 맞아 (앱은 세이브를 다시 붙여넣기). 중간에 다른 배팅·줄 수로 한 판이라도 돌리면 그 조합의 순서만 한 칸 넘어가.</div>`;
+    host.appendChild(w);
+    q('#slrun').onclick = () => {
+      const sv = readSave();
+      const sq = (sv.casino && sv.casino.n && sv.casino.n.sq) || {};
+      const money = +sv.money || 0;
+      const coins = (() => { try { return (sv.items && (sv.items.coin || sv.items['coin'])) || G.itemCount('coin'); } catch (e) { return 0; } })();
+      const goal = Math.max(0, +q('#slgoal').value || 0);
+      const budget = q('#slbud').value ? +q('#slbud').value : money;
+      const LOOK = +q('#sllook').value;
+      // 조합마다 앞으로 LOOK판 결과
+      const seqs = [];
+      for (const ua of [3, 2, 1]) for (const bet of BETS) {
+        const key = `${bet}x${ua}`, n0 = Math.max(0, Math.floor(+sq[key] || 0));
+        const r = []; for (let k = 0; k < LOOK; k++) r.push(spin(key, n0 + k, ua));
+        seqs.push({ key, bet, ua, n0, r, pos: 0 });
+      }
+      // 욕심쟁이 계획: 돈 대비 코인이 가장 좋은 구간부터
+      let left = budget, got = 0; const plan = [];
+      for (let guard = 0; guard < 200 && got < goal; guard++) {
+        let best = null;
+        for (const s of seqs) {
+          const maxLen = Math.min(LOOK - s.pos, Math.floor(left / (2500 * s.bet)));
+          let cum = 0;
+          for (let k = 1; k <= maxLen; k++) {
+            cum += s.r[s.pos + k - 1].tot;
+            const e = cum / k;
+            if (cum > 0 && (!best || e > best.e + 1e-9)) best = { s, k, e, cum };
+          }
+        }
+        if (!best) break;
+        const { s, k, cum } = best;
+        const cost = 2500 * s.bet * k, gain = cum * s.bet;
+        const bigs = s.r.slice(s.pos, s.pos + k).map((x, i) => x.big === 'seven' || x.big === 'bar' ? `${s.pos + i + 1}번째 ${SYM[x.big]}` : '').filter(Boolean);
+        plan.push({ s, from: s.pos, k, cost, gain, e: best.e, bigs });
+        s.pos += k; left -= cost; got += gain;
+      }
+      const avg5 = (() => { let t = 0; for (let a = 0; a < LE; a++) for (let b = 0; b < LE; b++) for (let c = 0; c < LE; c++) { const g = [a, b, c].map((p, r) => [0, 1, 2].map(x => REELS[r][md(p + x, LE)])); for (const L of LINES) { const x = L.map((tt, kk) => g[kk][tt]); if (x[0] === x[1] && x[1] === x[2]) t += PAY[x[0]]; else if (x[0] === 'berry' && x[1] === 'berry') t += 2; else if (x[0] === 'koki' && x[1] === 'koki') t += 1; } } return t / LE ** 3; })();
+      const per = e => `${(e / 2.5).toFixed(2)}코인/1천원`;
+      const totCost = plan.reduce((a, p) => a + p.cost, 0);
+      const next = seqs.filter(s => s.ua === 3).map(s => {
+        const i7 = s.r.findIndex(x => x.big === 'seven'), ib = s.r.findIndex(x => x.big === 'bar');
+        const first10 = s.r.slice(0, 10).map(x => x.tot ? `<b>${x.tot}</b>` : '·').join(' ');
+        return `<tr><td>×${s.bet}</td><td style="text-align:right">${s.n0}</td><td>${i7 >= 0 ? `${i7 + 1}판째 (+${fmt(220 * s.bet)})` : '-'}</td><td>${ib >= 0 ? `${ib + 1}판째` : '-'}</td><td style="font-size:11px">${first10}</td></tr>`;
+      }).join('');
+      q('#slout').innerHTML = `
+        <div style="margin:4px 0">돈 <b>${fmt(money)}</b>원 · 코인 <b>${fmt(coins)}</b> · 그냥 5줄로 아무렇게나 돌리면 평균 ${per(avg5)}</div>
+        <div style="margin:8px 0 4px;font-weight:700;color:#b45309">🎯 코인 ${fmt(goal)}개 모으는 제일 싼 순서</div>
+        ${plan.length ? plan.map((p, i) => `<div style="border-top:1px solid #f1dfb8;padding:5px 0"><b>${i + 1}.</b> 배팅 <b>×${p.s.bet}</b> · <b>${NL[p.s.ua]}줄</b>로 <b>${p.k}판</b> 돌리기 <span style="color:#666;font-size:12px">(${p.s.n0 + p.from + 1}~${p.s.n0 + p.from + p.k}번째)</span><br><span style="font-size:12px">돈 -${fmt(p.cost)} → 코인 +${fmt(p.gain)} · ${per(p.e)}${p.bigs.length ? ` · 🎰 ${p.bigs.slice(0, 3).join(', ')}` : ''}</span></div>`).join('')
+          + `<div style="border-top:2px solid #f1dfb8;padding:5px 0"><b>합계</b> 돈 -${fmt(totCost)} → 코인 +${fmt(got)} (${per(got / Math.max(1, totCost) * 2500)})${got < goal ? ` · ⚠ 미리보기 ${LOOK}판 안에선 목표까지 못 가. 미리보기를 늘리거나 돈을 더 써야 해` : ''}</div>`
+          : '<div>돈이 부족하거나 미리보기 안에 코인이 나오는 판이 없어.</div>'}
+        <div style="font-size:11px;color:#666">순서대로만 돌리면 돼. 같은 배팅·줄 수 조합 안에선 앞 판을 건너뛸 수 없어서, 대박 앞에 있는 꽝 판 값까지 계산에 들어가 있어.</div>
+        <div style="margin:10px 0 4px;font-weight:700">5줄 기준 배팅별 다음 대박</div>
+        <table style="width:100%;font-size:12px;border-collapse:collapse"><tr style="color:#666"><td>배팅</td><td style="text-align:right">지금까지</td><td>다음 777</td><td>다음 BAR</td><td>다음 10판 (5줄 코인 × 배팅 전)</td></tr>${next}</table>`;
+    };
+  })();
+
   // ===== 탭 UI =====
   (() => {
     const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
     if (!host || host.querySelector('.pctabs')) return;
-    const secs = [['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
+    const secs = [['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트'], ['secSL', '🎰 슬롯']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
     const keep = new Set(ROOT === document ? [] : [...host.children].slice(0, 3));
     const el = document.createElement('div'); el.id = 'secEL';
-    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT)$/.test(c.id)).forEach(c => el.appendChild(c));
+    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL)$/.test(c.id)).forEach(c => el.appendChild(c));
     const bar = document.createElement('div'); bar.className = 'pctabs';
     bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:1 1 30%;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button>`;
-    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT');
+    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL');
     host.insertBefore(bar, first); host.insertBefore(el, first);
     const style = document.createElement('style');
     style.textContent = `
       .pctabs{display:flex;flex-wrap:wrap;gap:4px;position:sticky;top:${ROOT === document ? 0 : -12}px;background:#fff;padding:6px 0;margin:6px 0;z-index:5}
       .pctabs button{flex:1 1 30%;min-width:0;border:1px solid #c9d2f5;background:#f3f5ff;border-radius:8px;padding:8px 2px;font-weight:700;cursor:pointer;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .pctabs button.on{background:#4a6cf7;color:#fff;border-color:#4a6cf7}
-      #secUG,#secCD,#secBL,#secGD,#secRT{margin-top:4px!important}
+      #secUG,#secCD,#secBL,#secGD,#secRT,#secSL{margin-top:4px!important}
       #pcsim button,#stepSim button{border-radius:8px;border:1px solid #ccd3e6;background:#fff;padding:5px 10px;cursor:pointer;min-height:34px;font-size:13px}
       #pcsim select,#pcsim input:not([type=checkbox]){border:1px solid #ccd3e6;border-radius:6px;padding:4px 6px;min-height:34px;font-size:13px;background:#fff}
       #pcsim #pcrun,#run,#pcrec,#ugrec,#cdrec,#blrec{background:#4a6cf7!important;color:#fff!important;border:0!important;font-weight:700}
