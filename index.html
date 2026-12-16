@@ -220,6 +220,7 @@ function setup() {
     if (isLeague(B)) {
       const reg = B.slice(2);
       S.eliteLeague = S.eliteLeague || {};
+      const keepRoadL = S.road;
       const keep = S.eliteLeague[reg];
       S.eliteLeague[reg] = { ...(keep || {}), t: tier - 1 };
       let ok = false;
@@ -239,15 +240,22 @@ function setup() {
         }
         r = v >= need ? 1 : v / need * 0.9;
       }
-      st.league = null; st.battle = null; S.team = uids;
+      st.league = null; st.battle = null; S.team = uids; S.road = keepRoadL;
       if (keep === undefined) delete S.eliteLeague[reg]; else S.eliteLeague[reg] = keep;
       return r;
     }
     S.elite = S.elite || {};
     S.elite[B] = { mc: { caught: true }, t: tier - 1 };
+    // 게임은 보스마다 저장된 팀(eventTeams['zone:ID'])과 진행 중 팀(road)을 먼저 써서, 우리 팀으로 바꿔 넣음
+    S.eventTeams = S.eventTeams || {};
+    const zk = 'zone:' + B, keepZ = S.eventTeams[zk], keepRoad = S.road;
+    S.eventTeams[zk] = uids.slice(); S.road = null;
+    const back = () => { if (keepZ === undefined) delete S.eventTeams[zk]; else S.eventTeams[zk] = keepZ; S.road = keepRoad; S.team = uids; };
+    try {
     if (!A.Adventure.startZone(B, tier)) return null;
-    let frac = 0;
+    let frac = 0, chk = false;
     for (let i = 0; i < 200000; i++) {
+      if (!chk && st.battle && st.battle.allies) { chk = true; try { const al = st.battle.allies; window.__pcDrop = window.__pcDrop || {}; uids.filter(u => !al.includes(u)).forEach(u => { window.__pcDrop[u] = 1; }); } catch (e) {} }
       for (const e of (A.Adventure.step() || [])) {
         if (window.__pcEv) window.__pcEv(e);
         if (e.type === 'meter') { const d = (e.rows || []).reduce((a, r) => a + (r.dealt || 0), 0); frac = e.bossHp ? Math.min(1, d / e.bossHp) : 0; }
@@ -256,6 +264,7 @@ function setup() {
       }
     }
     return 0;
+    } finally { back(); }
   };
   const battle = (B, tier) => { const r = runBattle(B, tier); return r === null ? null : r === 1; };
 
