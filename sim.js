@@ -919,24 +919,177 @@
     new MutationObserver(() => { if (w.style.display !== 'none') open(); }).observe(w, { attributes: true, attributeFilter: ['style'] });
   })();
 
+  // ===== 루트 (어떤 보스부터 · 누구부터 키울까) =====
+  (() => {
+    const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
+    const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
+    const LZ = A.LegendZones, U = A.Underground;
+    const GB = 'https://eeeeeeeedison.github.io/pokecatch-online-guide/';
+    const REGK = { kanto: '관동', johto: '성도', hoenn: '호연', sinnoh: '신오', unova: '하나', kalos: '칼로스' };
+    const TYK = { normal: '노말', fire: '불꽃', water: '물', grass: '풀', electric: '전기', ice: '얼음', fighting: '격투', poison: '독', ground: '땅', flying: '비행', psychic: '에스퍼', bug: '벌레', rock: '바위', ghost: '고스트', dragon: '드래곤', dark: '악', steel: '강철', fairy: '페어리' };
+    const TIERN = ['일반', '고급', '레어', '전설', '슈프림'];
+    const gemK = k => { const [t, g] = String(k).split(':'); return `${TYK[t] || t} ${TIERN[+g] || g}`; };
+    const RN = ['I', 'II', 'III', 'IV', 'V'];
+    // 시뮬이 S.elite를 건드리기 전에, 실제 깬 단계를 저장해 둠
+    const BEST = { z: {}, l: {} };
+    try { for (const [k, v] of Object.entries(S.elite || {})) BEST.z[k] = (v && v.r ? v.r.t : v && v.t) || 0; for (const [k, v] of Object.entries(S.eliteLeague || {})) BEST.l[k] = (v && v.t) || 0; } catch (e) {}
+    const w = document.createElement('div');
+    w.id = 'secRT'; w.style.cssText = 'margin-top:12px;padding:8px;background:#eef7ff;border-radius:8px';
+    w.innerHTML = `<b>루트: 어디부터 깨고, 누구부터 키울까</b>
+      <div style="font-size:12px;color:#555;margin:4px 0">아직 안 깬 다음 엘리트 단계마다 공략 팀을 내 포켓몬으로 채워서 시뮬해. 지금 상태 그대로 / 공략 팀만큼 키웠을 때(랭크·맛·Lv100) 두 가지로 보고, 필요한 주얼과 보유량을 같이 계산해. 메가레이드는 화요일에만 열려서 제외.</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><select id="rtq"><option value="4">빠르게 (보스당 4판)</option><option value="6" selected>보통 (6판)</option><option value="10">꼼꼼히 (10판)</option></select><button id="rtrun">루트 계산</button><span id="rtmsg" style="font-size:12px"></span></div>
+      <div id="rtout"></div>`;
+    host.appendChild(w);
+    const getFetch = () => { try { const f = document.createElement('iframe'); f.style.display = 'none'; document.body.appendChild(f); return f.contentWindow.fetch.bind(f.contentWindow); } catch (e) { return window.fetch; } };
+    const ownBest = id => { const c = own.filter(m => m.id === id); if (!c.length) return null; return c.sort((a, b) => { const x = JSON.parse(BASE.get(a.uid) || '{}'), y = JSON.parse(BASE.get(b.uid) || '{}'); return ((y.rank || 0) - (x.rank || 0)) || ((y.shiny ? 1 : 0) - (x.shiny ? 1 : 0)) || ((y.level || 0) - (x.level || 0)); })[0]; };
+    const base = m => JSON.parse(BASE.get(m.uid) || JSON.stringify(m));
+    const prep = (m, b) => {
+      const o = base(m); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o);
+      if (!b) return;
+      if ((m.rank || 0) < Math.min(5, b.r || 0)) m.rank = Math.min(5, b.r || 0);
+      if (b.pct && !m.taste) { const s = G.statsOf({ ...o, level: 100 }); m.taste = s.atk >= s.spa ? TASTE.phys : TASTE.spec; }
+      if (m.level < 100) m.level = 100;
+    };
+    const rate = async (B, tier, mons, mb, N) => {
+      const added = mons.filter(m => !S.mons.includes(m)); added.forEach(m => S.mons.push(m));
+      const orig = S.team; S.team = mons.map(m => m.uid);
+      let w2 = 0, n = 0;
+      for (let k = 0; k < N; k++) {
+        if (window.__pcStop) break;
+        mons.forEach((m, i) => prep(m, mb && mb[i])); G.healTeam();
+        let r = 0; try { r = runBattle(B, tier) === 1 ? 1 : 0; } catch (e) {}
+        w2 += r; n++;
+        if (n === 3 && w2 === 0) break;   // 3판 연속 지면 가망 없음
+      }
+      mons.forEach(m => prep(m, null)); S.team = orig; st.zone = null; st.battle = null; st.league = null;
+      added.forEach(m => { const j = S.mons.indexOf(m); if (j >= 0) S.mons.splice(j, 1); });
+      await new Promise(r => setTimeout(r, 0));
+      return n ? w2 / n : 0;
+    };
+    const rewardOf = (B, tier, foe) => {
+      if (String(B).startsWith('L:')) return '리그 보상';
+      if (tier === 5) return '프레임';
+      try { return gemK(LZ.eliteGem(foe, tier)) + ' 주얼'; } catch (e) { return ''; }
+    };
+    let busy = false;
+    q('#rtrun').onclick = async () => {
+      if (busy) return; busy = true; window.__pcStop = false;
+      const N = +q('#rtq').value, say = t => { q('#rtmsg').textContent = t; };
+      say('⏳ 공략 데이터 불러오는 중…');
+      let mod;
+      try {
+        const f = getFetch();
+        const h = await (await f(GB + 'en/guide/legendary-challenges')).text();
+        const p = (h.match(/["']([^"']*data-challenges[^"']*\.js)["']/) || [])[1];
+        mod = await import(new URL(p, GB).href);
+      } catch (e) { say('❌ 공략 데이터를 못 불러왔어'); busy = false; return; }
+      const bosses = [];
+      for (const b of mod.c.bosses || []) {
+        if (!b.hasElite) continue;
+        const key = String(b.key); const zone = key.startsWith('roam_') ? +key.slice(5) : +key.split('_')[0];
+        if (!key.startsWith('roam_') && key.split('_')[1] && +key.split('_')[1] !== zone) continue;
+        bosses.push({ B: zone, foe: b.foeId, name: `${REGK[b.region] || ''} ${G.DEX[b.foeId]?.name || b.foeId}`, tiers: b.elites || {}, best: BEST.z[zone] || 0 });
+      }
+      for (const l of mod.l.leagues || []) bosses.push({ B: 'L:' + l.region, foe: null, name: `${REGK[l.region] || l.region} 리그`, tiers: l.elites || {}, best: BEST.l[l.region] || 0 });
+      const rows = []; let cleared = 0, i = 0;
+      for (const bo of bosses) {
+        if (window.__pcStop) break;
+        i++; const tier = bo.best + 1;
+        if (tier > 5) { cleared++; continue; }
+        say(`🔍 ${i}/${bosses.length} ${bo.name} 엘리트 ${RN[tier - 1]} 확인 중…`);
+        const t = bo.tiers[tier]; const teams = t ? (Array.isArray(t.top10) ? t.top10 : Object.values(t.top10 || {})).slice().sort((a, b) => b.winRate - a.winRate).slice(0, 8) : [];
+        let now = null, inv = null;
+        for (const tm of teams) {
+          if (window.__pcStop) break;
+          const ids = Object.values(tm.ids || {}), mb = Object.values(tm.monBuilds || {});
+          const mons = ids.map(ownBest); if (mons.some(m => !m)) continue;
+          const wNow = await rate(bo.B, tier, mons, null, N);
+          if (!now || wNow > now.wr) now = { ids, mons, mb, wr: wNow };
+          const wInv = wNow >= 0.99 ? wNow : await rate(bo.B, tier, mons, mb, N);
+          const cost = []; let taste = 0, lvl = 0;
+          mons.forEach((m, k) => {
+            const o = base(m), cr = o.rank || 0, nr = Math.min(5, (mb[k] || {}).r || 0);
+            if (nr > cr) { let g = 0; for (let r = cr + 1; r <= nr; r++) g += r; let kinds = []; try { kinds = U.rankOf({ ...o, rank: cr }).kinds || []; } catch (e) {} cost.push({ m, id: m.id, from: cr, to: nr, g, kinds }); }
+            if ((mb[k] || {}).pct && !o.taste) taste++;
+            if (o.level < 100) lvl++;
+          });
+          const rec = { ids, mons, mb, wr: wInv, cost, gems: cost.reduce((a, c) => a + c.g, 0), taste, lvl };
+          const ok = x => x.wr >= 0.6;
+          if (!inv || (ok(rec) && !ok(inv)) || (ok(rec) === ok(inv) && (rec.gems < inv.gems || (rec.gems === inv.gems && rec.wr > inv.wr)))) inv = rec;
+        }
+        rows.push({ ...bo, tier, now, inv, reward: rewardOf(bo.B, tier, bo.foe) });
+      }
+      // 화면 그리기
+      const pct = x => Math.round(x * 100) + '%';
+      const teamTxt = (mons, mb, showR) => mons.map((m, k) => { const o = base(m); return `${nm(o.id)}${o.shiny ? '★' : ''}${showR && mb && mb[k] ? ' R' + Math.min(5, mb[k].r || 0) : ''}`; }).join(' · ');
+      const ready = rows.filter(r => r.now && r.now.wr >= 0.6).sort((a, b) => b.now.wr - a.now.wr);
+      const free = rows.filter(r => !ready.includes(r) && r.inv && r.inv.wr >= 0.6 && r.inv.gems === 0);
+      const cheap = rows.filter(r => !ready.includes(r) && !free.includes(r) && r.inv && r.inv.wr >= 0.6).sort((a, b) => a.inv.gems - b.inv.gems);
+      const hard = rows.filter(r => !ready.includes(r) && !free.includes(r) && !cheap.includes(r));
+      const keep = [];
+      const item = (r, kind) => {
+        const idx = keep.push({ r, kind }) - 1;
+        const t = kind === 'now' ? r.now : r.inv;
+        const extra = kind === 'now' ? '' : ` · 주얼 ${t.gems}개${t.taste ? ` · 포켓블록 ${t.taste}마리` : ''}${t.lvl ? ` · Lv100 ${t.lvl}마리` : ''}`;
+        const ups = kind === 'now' || !t.cost.length ? '' : `<br><span style="font-size:12px;color:#555">키울 것: ${t.cost.map(c => `${nm(c.id)} R${c.from}→R${c.to}`).join(', ')}</span>`;
+        return `<div style="border-top:1px solid #d5e6f7;padding:6px 0"><b>${r.name} 엘리트 ${RN[r.tier - 1]}</b> <b style="color:#16a34a">${pct(t.wr)}</b> <span style="font-size:12px;color:#666">보상: ${r.reward}${extra}</span> <button class="rtuse" data-i="${idx}">팀 넣기</button><br><span style="font-size:12px">${teamTxt(t.mons, t.mb, kind !== 'now')}</span>${ups}</div>`;
+      };
+      // 투자 우선순위: 여러 보스에 쓰이는 포켓몬부터
+      const agg = new Map();
+      for (const r of [...free, ...cheap]) for (const c of r.inv.cost) {
+        const a = agg.get(c.id) || { c, to: 0, uses: [] };
+        a.to = Math.max(a.to, c.to); a.uses.push(`${r.name} ${RN[r.tier - 1]}`); agg.set(c.id, a);
+      }
+      const invList = [...agg.values()].sort((a, b) => (b.uses.length - a.uses.length) || (a.to - b.to)).slice(0, 10).map(a => {
+        let g = 0; for (let r = a.c.from + 1; r <= a.to; r++) g += r;
+        const have = a.c.kinds.reduce((s, k) => s + (k.have || 0), 0);
+        return `<div style="border-top:1px solid #d5e6f7;padding:5px 0;font-size:13px"><b>${nm(a.c.id)}</b> R${a.c.from}→R${a.to} · 주얼 ${g}개 <span style="color:${have >= g ? '#16a34a' : '#d97706'}">(보유 ${a.c.kinds.map(k => `${gemK(k.key)} ${k.have}`).join(' / ')}${have >= g ? ' ✓' : ' → 부족하면 아래 등급 3개 합성'})</span><br><span style="font-size:12px;color:#555">${a.uses.length}곳에 쓰임: ${a.uses.join(', ')}</span></div>`;
+      }).join('');
+      const sec = (title, list, kind, color) => list.length ? `<div style="margin:10px 0 4px;font-weight:700;color:${color}">${title} (${list.length})</div>` + list.map(r => item(r, kind)).join('') : '';
+      q('#rtout').innerHTML =
+        sec('① 지금 그대로 깰 수 있어', ready, 'now', '#16a34a') +
+        sec('② 포켓블록·레벨만 맞추면 돼 (주얼 0개)', free, 'inv', '#2563eb') +
+        sec('③ 주얼 조금 쓰면 돼 (적은 순)', cheap, 'inv', '#d97706') +
+        (invList ? `<div style="margin:10px 0 4px;font-weight:700;color:#7c3aed">💎 투자 우선순위 (여러 곳에 쓰이는 순)</div>${invList}` : '') +
+        (hard.length ? `<div style="margin:10px 0 4px;font-weight:700;color:#999">④ 아직 어려워 (${hard.length})</div><div style="font-size:12px;color:#888">${hard.map(r => `${r.name} ${RN[r.tier - 1]}${r.inv ? '' : '(보유 포켓몬으로 채울 공략 팀 없음)'}`).join(', ')}</div>` : '') +
+        `<div style="font-size:11px;color:#666;margin-top:8px">보스당 ${N}판씩 빠르게 돌린 거라 ±15% 정도 오차가 있어. 실제로 가기 전에 [팀 넣기] → 시뮬 30판으로 확인해. 다 깬 보스 ${cleared}곳.</div>`;
+      qa('.rtuse').forEach(b => b.onclick = () => {
+        const { r, kind } = keep[+b.dataset.i]; const t = kind === 'now' ? r.now : r.inv;
+        const bs = q('.pcboss') || q('#boss'), ts = q('.pctier') || q('#tier');
+        if (bs && [...bs.options].some(o => o.value === String(r.B))) bs.value = String(r.B);
+        if (ts) ts.value = String(r.tier);
+        const ins = qa('.pcm'), rs = qa('.pcr'), tt = qa('.pct');
+        ins.forEach((inp, k) => {
+          const m = t.mons[k]; inp.value = m ? label(m) : '';
+          if (rs[k]) rs[k].value = kind === 'now' || !m ? '' : String(Math.max(base(m).rank || 0, Math.min(5, (t.mb[k] || {}).r || 0)));
+          if (tt[k]) { if (kind !== 'now' && m && (t.mb[k] || {}).pct && !base(m).taste) { const s = G.statsOf({ ...base(m), level: 100 }); tt[k].value = s.atk >= s.spa ? 'phys' : 'spec'; } else tt[k].value = ''; }
+        });
+        const lvc = q('.pclv') || q('#lv100'); if (lvc) lvc.checked = kind !== 'now';
+        const tab = ROOT.querySelector('.pctabs button[data-s="secEL"]'); if (tab) tab.click();
+      });
+      say(window.__pcStop ? '⏹ 중지함 — 여기까지 계산한 결과' : `✅ 완료 (${rows.length}곳 확인)`);
+      busy = false;
+    };
+  })();
+
   // ===== 탭 UI =====
   (() => {
     const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
     if (!host || host.querySelector('.pctabs')) return;
-    const secs = [['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
+    const secs = [['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
     const keep = new Set(ROOT === document ? [] : [...host.children].slice(0, 3));
     const el = document.createElement('div'); el.id = 'secEL';
-    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD)$/.test(c.id)).forEach(c => el.appendChild(c));
+    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT)$/.test(c.id)).forEach(c => el.appendChild(c));
     const bar = document.createElement('div'); bar.className = 'pctabs';
     bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:1 1 30%;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button>`;
-    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD');
+    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT');
     host.insertBefore(bar, first); host.insertBefore(el, first);
     const style = document.createElement('style');
     style.textContent = `
       .pctabs{display:flex;flex-wrap:wrap;gap:4px;position:sticky;top:${ROOT === document ? 0 : -12}px;background:#fff;padding:6px 0;margin:6px 0;z-index:5}
       .pctabs button{flex:1 1 30%;min-width:0;border:1px solid #c9d2f5;background:#f3f5ff;border-radius:8px;padding:8px 2px;font-weight:700;cursor:pointer;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .pctabs button.on{background:#4a6cf7;color:#fff;border-color:#4a6cf7}
-      #secUG,#secCD,#secBL,#secGD{margin-top:4px!important}
+      #secUG,#secCD,#secBL,#secGD,#secRT{margin-top:4px!important}
       #pcsim button,#stepSim button{border-radius:8px;border:1px solid #ccd3e6;background:#fff;padding:5px 10px;cursor:pointer;min-height:34px;font-size:13px}
       #pcsim select,#pcsim input:not([type=checkbox]){border:1px solid #ccd3e6;border-radius:6px;padding:4px 6px;min-height:34px;font-size:13px;background:#fff}
       #pcsim #pcrun,#run,#pcrec,#ugrec,#cdrec,#blrec{background:#4a6cf7!important;color:#fff!important;border:0!important;font-weight:700}
