@@ -1308,24 +1308,85 @@
     };
   })();
 
+  // ===== 배틀타워 =====
+  (() => {
+    const q = s => ROOT.querySelector(s);
+    const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
+    const T = A.Tower; if (!T || !A.Adventure.startTower) return;
+    const w = document.createElement('div');
+    w.id = 'secTW'; w.style.cssText = 'margin-top:12px;padding:8px;background:#f0fdf4;border-radius:8px';
+    w.innerHTML = `<b>배틀타워: 몇 층까지 갈까</b>
+      <div style="font-size:12px;color:#555;margin:4px 0">배틀타워는 팀을 고르는 게 아니라, 가진 포켓몬 전부(박스·키우미집·지하, 종류마다 제일 센 한 마리)가 센 순서대로 나가. HP는 층이 바뀌어도 안 차. 층 구성은 주마다 정해져 있어서, 내 포켓몬 그대로 끝까지 돌려서 몇 층에서 끝나는지 봐.</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0">
+        <select id="twwk"><option value="0">이번 주</option><option value="1">다음 주 (미리보기)</option></select>
+        <select id="twn"><option value="1">1번</option><option value="3" selected>3번</option><option value="5">5번</option></select>
+        <button id="twrun">돌려보기</button><span id="twmsg" style="font-size:12px"></span></div>
+      <div id="twout" style="font-size:13px"></div>`;
+    host.appendChild(w);
+    let busy = false;
+    q('#twrun').onclick = async () => {
+      if (busy) return; busy = true; window.__pcStop = false;
+      const shift = +q('#twwk').value * 7 * 864e5, N = +q('#twn').value;
+      const say = t => { q('#twmsg').textContent = t; };
+      const keep = JSON.stringify(S.tower || {});
+      const real = JSON.parse(keep);
+      const dn = Date.now; if (shift) Date.now = () => dn() + shift;
+      const res = []; let roster = [], lastLog = null;
+      try {
+        for (let r = 0; r < N; r++) {
+          if (window.__pcStop) break;
+          S.tower = JSON.parse(keep); S.tower.run = null;
+          st.zone = null; st.battle = null; st.league = null; st.tower = null;
+          if (!A.Adventure.startTower(true, 'tower')) { say('❌ 타워를 시작 못 했어 (아직 안 열렸을 수도)'); break; }
+          if (!roster.length) roster = (S.tower.run.mons || []).slice(0, 12);
+          let end = null, floor = 1, i = 0;
+          while (!end && i < 5e6) {
+            for (const e of (A.Adventure.step() || [])) { if (e.type === 'towerEnd') { end = e; break; } }
+            i++;
+            if (i % 1500 === 0) {
+              floor = (S.tower.run && S.tower.run.floor) || floor;
+              say(`⏳ ${r + 1}/${N}번째 · ${floor}층…`);
+              await new Promise(r2 => setTimeout(r2, 0));
+              if (window.__pcStop) break;
+            }
+          }
+          if (end) res.push(end.floor);
+        }
+      } finally {
+        Date.now = dn; st.tower = null; st.battle = null; st.zone = null; S.tower = JSON.parse(keep);
+      }
+      busy = false;
+      if (!res.length) { if (!q('#twmsg').textContent.startsWith('❌')) say('중지했어'); return; }
+      say('✅ 완료');
+      const mn = Math.min(...res), mx = Math.max(...res), av = res.reduce((a, b) => a + b, 0) / res.length;
+      const wk = T.weekKey ? (() => { const d0 = Date.now; if (shift) Date.now = () => d0() + shift; const k = T.weekKey(); Date.now = d0; return k; })() : '';
+      const best = real.best || {}, thisWk = best.week === wk;
+      let th = ''; try { const f = T.floorOf(Math.round(av), wk); th = (f.theme || []).map(x => ({ normal: '노말', fire: '불꽃', water: '물', grass: '풀', electric: '전기', ice: '얼음', fighting: '격투', poison: '독', ground: '땅', flying: '비행', psychic: '에스퍼', bug: '벌레', rock: '바위', ghost: '고스트', dragon: '드래곤', dark: '악', steel: '강철', fairy: '페어리' })[x] || x).join('·'); } catch (e) {}
+      q('#twout').innerHTML = `<div style="margin:4px 0">📅 ${wk} 주 · <b style="font-size:16px;color:#15803d">${mn === mx ? mn : `${mn}~${mx}`}층</b> <span style="color:#666">(평균 ${av.toFixed(1)}층 · ${res.length}번: ${res.join(', ')})</span></div>
+        <div style="font-size:12px">${thisWk ? `이번 주 실제 최고 기록: <b>${best.floor}층</b>${mx > best.floor ? ` → 지금 다시 도전하면 <b>${mn > best.floor ? '확실히' : '아마'}</b> 기록 갱신` : ''}` : (best.floor ? `지난 최고 기록: ${best.floor}층 (${best.week} 주)` : '')}${th ? ` · 그 근처 층 타입: ${th}` : ''}</div>
+        <div style="font-size:12px;color:#555;margin-top:4px">먼저 나가는 포켓몬 (센 순): ${roster.map(m => `${nm(m.id)}${m.shiny ? '★' : ''}`).join(' · ')}</div>
+        <div style="font-size:11px;color:#666;margin-top:4px">한 번 돌릴 때마다 결과가 조금씩 달라 (급소·명중 운). 타워 기록은 시작할 때 포켓몬 상태로 정해져서, 그 뒤에 잡거나 키운 포켓몬은 다음 도전부터 반영돼.</div>`;
+    };
+  })();
+
   // ===== 탭 UI =====
   (() => {
     const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
     if (!host || host.querySelector('.pctabs')) return;
-    const secs = [['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트'], ['secSL', '🎰 슬롯']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
+    const secs = [['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트'], ['secSL', '🎰 슬롯'], ['secTW', '🗼 타워']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
     const keep = new Set(ROOT === document ? [] : [...host.children].slice(0, 3));
     const el = document.createElement('div'); el.id = 'secEL';
-    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL)$/.test(c.id)).forEach(c => el.appendChild(c));
+    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW)$/.test(c.id)).forEach(c => el.appendChild(c));
     const bar = document.createElement('div'); bar.className = 'pctabs';
     bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:1 1 30%;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button>`;
-    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL');
+    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW');
     host.insertBefore(bar, first); host.insertBefore(el, first);
     const style = document.createElement('style');
     style.textContent = `
       .pctabs{display:flex;flex-wrap:wrap;gap:4px;position:sticky;top:${ROOT === document ? 0 : -12}px;background:#fff;padding:6px 0;margin:6px 0;z-index:5}
       .pctabs button{flex:1 1 30%;min-width:0;border:1px solid #c9d2f5;background:#f3f5ff;border-radius:8px;padding:8px 2px;font-weight:700;cursor:pointer;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .pctabs button.on{background:#4a6cf7;color:#fff;border-color:#4a6cf7}
-      #secUG,#secCD,#secBL,#secGD,#secRT,#secSL{margin-top:4px!important}
+      #secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW{margin-top:4px!important}
       #pcsim button,#stepSim button{border-radius:8px;border:1px solid #ccd3e6;background:#fff;padding:5px 10px;cursor:pointer;min-height:34px;font-size:13px}
       #pcsim select,#pcsim input:not([type=checkbox]){border:1px solid #ccd3e6;border-radius:6px;padding:4px 6px;min-height:34px;font-size:13px;background:#fff}
       #pcsim #pcrun,#run,#pcrec,#ugrec,#cdrec,#blrec{background:#4a6cf7!important;color:#fff!important;border:0!important;font-weight:700}
