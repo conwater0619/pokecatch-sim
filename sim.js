@@ -577,8 +577,9 @@
       const tabRow = (st0, f) => { const r = (UGT[st0] || {})[bucket(f)]; return r ? { money: r[0] * 1000, geo: r.slice(1) } : null; };
       const box = document.createElement('div');
       box.style.cssText = 'margin:8px 0;padding:6px;border:1px dashed #9fd3ab;border-radius:8px';
-      box.innerHTML = `<b>🗺 오늘 4칸 한 번에 짜기</b> <span style="font-size:11px;color:#666">오늘 뜬 테마 ${slotTh.map(k => TK[k] || k).join('·')} — 칸마다 겹치지 않게 3마리씩 고르고, 시작층별 보상까지 비교해</span>
-        <div style="margin:4px 0"><select id="ug4q"><option value="8">빠르게</option><option value="11" selected>보통</option><option value="14">꼼꼼히</option></select> <select id="ug4n" title="시작층 추천 방법"><option value="0" selected>시작층: 평균표로 추천 (빠름)</option><option value="10">내 팀으로 시작층마다 10번</option><option value="20">내 팀으로 20번</option></select> <button id="ug4run">4칸 짜기</button> <button id="ug4tab">도달층별 시작층 표</button> <span id="ug4msg" style="font-size:12px"></span></div>
+      box.innerHTML = `<b>🗺 지하 칸 한 번에 짜기</b> <span style="font-size:11px;color:#666">짤 칸만 체크해 (탐사 중인 칸은 자동으로 빠져) — 칸마다 겹치지 않게 3마리씩 고르고, 시작층까지 추천해</span>
+        <div id="ug4slots" style="font-size:13px;margin:4px 0"></div>
+        <div style="margin:4px 0"><select id="ug4q"><option value="8">빠르게</option><option value="11" selected>보통</option><option value="14">꼼꼼히</option></select> <select id="ug4n" title="시작층 추천 방법"><option value="0" selected>시작층: 평균표로 추천 (빠름)</option><option value="10">내 팀으로 시작층마다 10번</option><option value="20">내 팀으로 20번</option></select> <button id="ug4run">체크한 칸 짜기</button> <button id="ug4tab">도달층별 시작층 표</button> <span id="ug4msg" style="font-size:12px"></span></div>
         <div id="ug4out"></div>`;
       q('#ugout').before(box);
       const repsOf = key => {
@@ -590,6 +591,24 @@
         }
         return reps;
       };
+      // 칸 상태: 이 브라우저 최신 세이브에서 칸마다 다음 테마·탐사 중 여부 읽기
+      const freshSlots = () => {
+        let sv = S; try { const raw = localStorage.getItem('gachamon-save-v1'); if (raw) { const j = JSON.parse(raw); if (j && j.under) sv = j; } } catch (e) {}
+        const u = sv.under || {}, now = Date.now(), out = [];
+        for (let i = 0; i < 4; i++) {
+          let key = u.next && u.next[i]; if (!key) { try { key = U.theme(i).key; } catch (e) {} }
+          const run = (u.slots || []).find((x, k) => x && ((x.bay ?? k) === i));
+          out.push({ i, key, busy: !!run, end: run && run.end });
+        }
+        return out;
+      };
+      const hhmm = t => { const d = new Date(t); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+      const drawSlots = () => {
+        const fs = freshSlots();
+        q('#ug4slots').innerHTML = fs.map(x => `<label style="margin-right:8px;white-space:nowrap"><input type="checkbox" class="ug4c" data-i="${x.i}" data-k="${x.key || ''}" ${x.busy || !x.key ? '' : 'checked'}> ${x.i + 1}번 ${TK[x.key] || x.key || '?'}${x.busy ? ` <span style="color:#b45309;font-size:11px">(탐사 중${x.end ? ' ~' + hhmm(x.end) : ''})</span>` : ''}</label>`).join('') + ` <button id="ug4re" style="font-size:11px">칸 상태 새로고침</button>`;
+        q('#ug4re').onclick = drawSlots;
+      };
+      drawSlots();
       const lootSum = r => {
         let money = 0; const geo = [0, 0, 0, 0, 0];
         for (const fl of (r && r.loot) || []) for (const x of fl) { if (x.k === 'money') money += x.n || 0; else if (x.k === 'geode') { const t = +(x.t ?? x.tier ?? x.g ?? 0); geo[t] = (geo[t] || 0) + (x.n || 1); } }
@@ -619,7 +638,8 @@
       };
       q('#ug4run').onclick = async () => {
         if (busy4 || busy) return;
-        if (!slotTh.length) { q('#ug4msg').textContent = '❌ 오늘 테마를 못 읽었어'; return; }
+        const TH = [...ROOT.querySelectorAll('.ug4c')].filter(c => c.checked && c.dataset.k).map(c => ({ key: c.dataset.k, i: +c.dataset.i }));
+        if (!TH.length) { q('#ug4msg').textContent = '❌ 짤 칸을 하나 이상 체크해줘'; return; }
         busy4 = true; window.__pcStop = false;
         const say = t => { q('#ug4msg').textContent = t; };
         const PN = +q('#ug4q').value;
@@ -630,12 +650,12 @@
         const cands = [...best.values()].map(x => x.m);
         // 테마별 화력 점수
         const scoredBy = {};
-        for (const key of slotTh) {
+        for (const key of [...new Set(TH.map(x => x.key))]) {
           const reps = repsOf(key);
           scoredBy[key] = cands.map(m => { let v = 0; for (const id of reps) { try { v += A.Adventure.counterValue(clone(m), { id, level: 100, boss: false }) || 0; } catch (e) {} } return { m, v }; }).sort((a, b) => b.v - a.v);
         }
         // 쓸 만한 후보가 적은 테마부터 (센 포켓몬을 먼저 뺏기지 않게)
-        const order = slotTh.map((key, i) => ({ key, i, scarce: scoredBy[key].filter(x => x.v >= scoredBy[key][0].v * 0.8).length })).sort((a, b) => a.scarce - b.scarce);
+        const order = TH.map(({ key, i }) => ({ key, i, scarce: scoredBy[key].filter(x => x.v >= scoredBy[key][0].v * 0.8).length })).sort((a, b) => a.scarce - b.scarce);
         const taken = new Set(), plans = [];
         const ok = t => t.filter(m => isMega(m.id)).length <= 1;
         let evals = 0;
@@ -694,7 +714,7 @@
           const ths = q('#ugth'); if (ths) ths.value = p.key;
           const sts = q('#ugst'); if (sts) sts.value = String(p.bestG.start);
         });
-        say(window.__pcStop ? '⏹ 중지 — 거기까지 짠 결과' : `✅ 4칸 완료 (조합 ${evals}개 확인)`);
+        say(window.__pcStop ? '⏹ 중지 — 거기까지 짠 결과' : `✅ ${plans.length}칸 완료 (조합 ${evals}개 확인)`);
       };
     }
   })();
