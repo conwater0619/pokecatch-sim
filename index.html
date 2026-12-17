@@ -692,6 +692,7 @@ function setup() {
         busy4 = true; window.__pcStop = false;
         const say = t => { q('#ug4msg').textContent = t; };
         const PN = +q('#ug4q').value;
+        window.__ugPlanned = [];  // 4칸을 다시 짤 땐 이전 계획은 풀어줌
         const skip = q('#ugskip').checked ? usedToday() : {};
         const best = new Map();
         for (const m of own) { if (skip[m.uid]) continue; const o = clone(m), k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level; const c = best.get(o.id); if (!c || k > c.k) best.set(o.id, { m, k }); }
