@@ -313,7 +313,8 @@ function setup() {
       // 1) 후보: 상성·화력 점수(게임 자체 계산) 상위 + 게임 공략 추천 + 고정
       const scored = [];
       for (const { m } of best.values()) {
-        if (rankMode === 'cur' && !fixed.includes(m) && (JSON.parse(BASE.get(m.uid) || '{}').level || 0) < 90) continue;  // 지금 그대로: Lv90 미만은 후보에서 뺌
+        if (rankMode === 'cur' && !fixed.includes(m) && (JSON.parse(BASE.get(m.uid) || '{}').level || 0) < 90) continue;
+        if (window.__pcExcl && window.__pcExcl.has(m.uid) && !fixed.includes(m)) continue;  // 사용자가 뺀 포켓몬  // 지금 그대로: Lv90 미만은 후보에서 뺌
         prep(m, tier, rankMode);
         let v = 0; for (const foe of foes) { try { v += A.Adventure.counterValue(m, foe) || 0; } catch (e) {} } v /= foes.length;
         unprep(m);
@@ -463,10 +464,15 @@ function setup() {
           ${need.length ? `<br>할 것: ${need.map(lab).join(', ')}` : ''}${skip.length ? `<br><span style="color:#16a34a">안 해도 됨: ${skip.map(lab).join(', ')}</span>` : ''}</div>`;
       };
       out.innerHTML = res.finals.map((r, i) => {
-        const names = r.team.map((m, k) => { const o = JSON.parse(BASE.get(m.uid)); return `${r.ordered ? (k + 1) + '.' : ''}${nm(o.id)}${o.shiny ? '★' : ''}`; }).join(' · ');
+        const names = r.team.map((m, k) => { const o = JSON.parse(BASE.get(m.uid)); return `${nm(o.id)}${o.shiny ? '★' : ''}<span class="pcex" data-u="${m.uid}" title="이 포켓몬 빼고 다시 찾기" style="cursor:pointer;color:#c00;font-size:11px;padding:0 3px">✕</span>`; }).join(' · ');
         const pct = Math.round(r.w / r.n * 100);
         return `<div style="border-top:1px solid #ddd;padding:6px 0"><b style="font-size:16px;color:${pct >= 80 ? '#16a34a' : pct >= 40 ? '#d97706' : '#dc2626'}">${pct}%</b> <span style="color:#666;font-size:12px">(${r.w}/${r.n})</span> <button data-i="${i}" class="pcuse">이 팀 넣기</button>${r.ordered ? ` <span style="font-size:11px;color:#4a6cf7">${r.moved ? '🔀 출전 순서 바꿈' : '🔀 순서 확인: 이 순서가 최선'}</span>` : ''}<br><span style="font-size:13px">${names}</span>${r.minInv ? miHtml(r.minInv) : ''}</div>`;
       }).join('');
+      window.__pcExcl = window.__pcExcl || new Set();
+      const exLine = () => { const ids = [...window.__pcExcl]; return ids.length ? `<div style="font-size:12px;margin-top:4px">🚫 뺀 포켓몬: ${ids.map(u => { const o = JSON.parse(BASE.get(u) || '{}'); return `${nm(o.id)}${o.shiny ? '★' : ''}`; }).join(', ')} <button class="pcexclr" style="font-size:11px">다시 넣기</button></div>` : `<div style="font-size:11px;color:#888;margin-top:4px">이름 옆 ✕를 누르면 그 포켓몬을 빼고 다시 찾아 (다른 조합 보기)</div>`; };
+      out.insertAdjacentHTML('beforeend', exLine());
+      out.querySelectorAll('.pcex').forEach(x => x.onclick = () => { window.__pcExcl.add(x.dataset.u); q('#pcrec').click(); });
+      const clr = out.querySelector('.pcexclr'); if (clr) clr.onclick = () => { window.__pcExcl.clear(); clr.parentElement.remove(); };
       qa('.pcuse').forEach(b => b.onclick = () => {
         const r = res.finals[+b.dataset.i];
         const ins = qa('.pcm'), rs = qa('.pcr'), ts = qa('.pct'), ps = qa('.pcpin');
