@@ -609,6 +609,13 @@
         q('#ug4re').onclick = drawSlots;
       };
       drawSlots();
+      const drawPlanned = () => {
+        let el = q('#ug4pl'); if (!el) { el = document.createElement('div'); el.id = 'ug4pl'; el.style.cssText = 'font-size:11px;color:#666;margin:2px 0'; q('#ug4slots').after(el); }
+        const ids = window.__ugPlanned || [];
+        el.innerHTML = ids.length ? `🚫 오늘 짠 팀이라 빼고 짜는 포켓몬 ${ids.length}마리: ${ids.map(u => { const m = own.find(x => x.uid === u); if (!m) return ''; const o = clone(m); return nm(o.id) + (o.shiny ? '★' : ''); }).filter(Boolean).join(', ')} <button id="ug4plclr" style="font-size:11px">목록 비우기</button>` : '';
+        const c = q('#ug4plclr'); if (c) c.onclick = () => { window.__ugPlanned = []; drawPlanned(); };
+      };
+      drawPlanned();
       const lootSum = r => {
         let money = 0; const geo = [0, 0, 0, 0, 0];
         for (const fl of (r && r.loot) || []) for (const x of fl) { if (x.k === 'money') money += x.n || 0; else if (x.k === 'geode') { const t = +(x.t ?? x.tier ?? x.g ?? 0); geo[t] = (geo[t] || 0) + (x.n || 1); } }
@@ -643,7 +650,8 @@
         busy4 = true; window.__pcStop = false;
         const say = t => { q('#ug4msg').textContent = t; };
         const PN = +q('#ug4q').value;
-        window.__ugPlanned = [];  // 4칸을 다시 짤 땐 이전 계획은 풀어줌
+        const dk = (() => { try { return U.dayKey(); } catch (e) { return ''; } })();
+        if (window.__ugPlannedDay !== dk) { window.__ugPlanned = []; window.__ugPlannedDay = dk; }
         const skip = q('#ugskip').checked ? usedToday() : {};
         const best = new Map();
         for (const m of own) { if (skip[m.uid]) continue; const o = clone(m), k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level; const c = best.get(o.id); if (!c || k > c.k) best.set(o.id, { m, k }); }
@@ -723,7 +731,8 @@
           }
         } finally { busy4 = false; }
         plans.sort((a, b) => a.i - b.i);
-        window.__ugPlanned = plans.flatMap(p => p.team.map(m => m.uid));
+        window.__ugPlanned = [...new Set([...(window.__ugPlanned || []), ...plans.flatMap(p => p.team.map(m => m.uid))])];  // 오늘 짠 팀은 계속 빼고 짬
+        drawPlanned();
         const geoTxt = g => g.map((n, k) => n >= 0.05 ? `${GN[k]} ${n.toFixed(1)}` : '').filter(Boolean).join(' · ') || '없음';
         q('#ug4out').innerHTML = plans.map((p, pi) => `<div style="border-top:1px solid #cde5d2;padding:6px 0">
           <b>${p.i + 1}번 칸 · ${TK[p.key] || p.key}</b>${p.moved ? ' <span style="font-size:11px;color:#7c3aed">🔄 다른 칸용으로 짠 팀이 여기서 더 나아서 바꿈</span>' : ''} → <b style="color:#15803d">${p.bestG.start}층에서 시작</b> <span style="font-size:12px;color:#666">(평균 ${Math.round(p.bestG.floors)}층 도달)</span> <button class="ug4use" data-i="${pi}">넣기</button><br>
@@ -2029,8 +2038,7 @@
       ['#pcprog', '#prog', '#pcrecmsg', '#ugmsg', '#ug4msg', '#cdmsg', '#blmsg', '#lvmsg', '#twmsg', '#rtmsg'].forEach(sel => { const e2 = host.querySelector(sel); if (e2) e2.textContent = ''; });
       if (window.__pcExcl) window.__pcExcl.clear();
       window.__pcBan = {}; host.querySelectorAll('.pcmv').forEach(b => { b.textContent = '기술'; });
-      window.__ugPlanned = [];
-      setTimeout(() => { window.__pcStop = false; }, 300);
+      setTimeout(() => { window.__pcStop = false; }, 300);  // 지하에 쓴(짠) 포켓몬 목록은 초기화해도 유지
     };
     bar.onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
