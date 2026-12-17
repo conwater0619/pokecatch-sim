@@ -598,14 +598,14 @@
         for (let i = 0; i < 4; i++) {
           let key = u.next && u.next[i]; if (!key) { try { key = U.theme(i).key; } catch (e) {} }
           const run = (u.slots || []).find((x, k) => x && ((x.bay ?? k) === i));
-          out.push({ i, key, busy: !!run, end: run && run.end });
+          out.push({ i, key, busy: !!run && (!run.end || run.end > now), done: !!run && run.end && run.end <= now, end: run && run.end });
         }
         return out;
       };
       const hhmm = t => { const d = new Date(t); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
       const drawSlots = () => {
         const fs = freshSlots();
-        q('#ug4slots').innerHTML = fs.map(x => `<label style="margin-right:8px;white-space:nowrap"><input type="checkbox" class="ug4c" data-i="${x.i}" data-k="${x.key || ''}" ${x.busy || !x.key ? '' : 'checked'}> ${x.i + 1}번 ${TK[x.key] || x.key || '?'}${x.busy ? ` <span style="color:#b45309;font-size:11px">(탐사 중${x.end ? ' ~' + hhmm(x.end) : ''})</span>` : ''}</label>`).join('') + ` <button id="ug4re" style="font-size:11px">칸 상태 새로고침</button>`;
+        q('#ug4slots').innerHTML = fs.map(x => `<label style="margin-right:8px;white-space:nowrap"><input type="checkbox" class="ug4c" data-i="${x.i}" data-k="${x.key || ''}" ${x.busy || !x.key ? '' : 'checked'}> ${x.i + 1}번 ${TK[x.key] || x.key || '?'}${x.busy ? ` <span style="color:#b45309;font-size:11px">(탐사 중${x.end ? ' ~' + hhmm(x.end) : ''})</span>` : ''}${x.done ? ' <span style="color:#16a34a;font-size:11px">(끝남·보상 받기 전)</span>' : ''}</label>`).join('') + ` <button id="ug4re" style="font-size:11px">칸 상태 새로고침</button>`;
         q('#ug4re').onclick = drawSlots;
       };
       drawSlots();
