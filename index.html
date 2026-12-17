@@ -1006,6 +1006,126 @@ function setup() {
         busy = false;
       };
     }
+    // ===== 뭘 더 키우면? (사탕공장·포켓블록 보스) — 지금 팀 강화 + 멤버 교체까지 =====
+    {
+      const U = A.Underground;
+      const gemCost = (o, to) => { let g = 0; for (let r = (o.rank || 0) + 1; r <= to; r++) g += r; return g; };
+      const applyMods = (mons, mods) => mons.forEach(m => { reset(m); const md = mods && mods.get(m.uid); if (!md) return; if (md.rank != null) m.rank = md.rank; if (md.level) m.level = md.level; if (md.taste) { const s = G.statsOf(m); m.taste = TASTE[s.atk >= s.spa ? 'phys' : 'spec']; } });
+      // 한 마리에 해볼 투자 목록
+      const upsOf = o => {
+        const out = [];
+        if ((o.rank || 0) < 5) out.push({ k: 'r1', what: `R${o.rank || 0}→R${(o.rank || 0) + 1}`, mod: { rank: (o.rank || 0) + 1 }, g: gemCost(o, (o.rank || 0) + 1) });
+        if ((o.rank || 0) < 4) out.push({ k: 'r5', what: `R${o.rank || 0}→R5`, mod: { rank: 5 }, g: gemCost(o, 5) });
+        const up = o.taste && o.taste.up ? Math.max(+o.taste.up.atk || 0, +o.taste.up.spa || 0) : 0;
+        if (up < 25) out.push({ k: 't', what: o.taste ? '포켓블록 최대로' : '포켓블록 +20%', mod: { taste: true }, g: 0 });
+        if (o.level < 100) out.push({ k: 'l', what: `Lv${o.level}→100`, mod: { level: 100 }, g: 0 });
+        return out;
+      };
+      const cheapMod = o => ({ level: o.level < 100 ? 100 : null, taste: !(o.taste && o.taste.up && Math.max(+o.taste.up.atk || 0, +o.taste.up.spa || 0) >= 25) });
+      const box = (afterSel, id) => { const b = document.createElement('button'); b.id = id; b.textContent = '🔎 뭘 더 키우면?'; q(afterSel).after(' ', b); const o = document.createElement('div'); o.id = id + 'out'; b.parentElement.after(o); return { b, o }; };
+      const render = (out, base, unit, res, fmt) => {
+        res.sort((a, b) => b.v - a.v);
+        out.innerHTML = `<div style="margin:6px 0;padding:6px 8px;border:1px solid #dfe3ee;border-radius:8px;font-size:13px"><b>뭘 더 키우면?</b> <span style="font-size:12px;color:#666">지금 ${fmt(base)}</span>
+          ${res.slice(0, 14).map(x => { const d = x.v - base; return `<div style="margin:4px 0">${x.swap ? '🔁' : '⬆'} ${x.label} → <b>${fmt(x.v)}</b> <span style="color:${d > 0.05 ? '#16a34a' : d < -0.05 ? '#dc2626' : '#666'}">(${d > 0 ? '+' : ''}${unit === '층' ? Math.round(d) : d.toFixed(1)}${unit})</span>${x.cost ? ` <span style="font-size:11px;color:#888">${x.cost}</span>` : ''}</div>`; }).join('')}
+          <div style="font-size:11px;color:#666">⬆ = 지금 팀원 강화 · 🔁 = 팀원 교체 (들어오는 포켓몬은 Lv100·포켓블록까지 해줬다고 치고, 랭크는 지금 그대로) · 한 가지씩만 바꿨을 때 · 운 차이 있음</div></div>`;
+      };
+      const runInvest = async ({ ins, out, evalFn, sayEl, poolOf, unit, fmt, maxTeam }) => {
+        const mons = ins().map(x => byLabel.get(x.value.trim())).filter(Boolean);
+        if (!mons.length) { sayEl.textContent = '❌ 팀 칸을 채워줘'; return; }
+        window.__pcStop = false;
+        const say = t => { sayEl.textContent = t; };
+        const added = []; const addM = m => { if (!S.mons.includes(m)) { S.mons.push(m); added.push(m); } };
+        mons.forEach(addM);
+        const res = [];
+        try {
+          say('⏳ 지금 팀 계산 중…');
+          const base = await evalFn(mons, null);
+          // 1) 팀원 강화
+          const ups = []; mons.forEach(m => upsOf(clone(m)).forEach(u => ups.push({ m, u })));
+          let k = 0;
+          for (const { m, u } of ups) {
+            if (window.__pcStop) break;
+            k++; say(`⬆ 강화 ${k}/${ups.length} 계산 중…`);
+            const v = await evalFn(mons, new Map([[m.uid, u.mod]]));
+            const o = clone(m);
+            res.push({ label: `${nm(o.id)}${o.shiny ? '★' : ''} ${u.what}`, v, cost: u.g ? `주얼 ${u.g}개` : '' });
+          }
+          // 2) 멤버 교체: 후보마다 제일 좋은 자리 하나
+          const pool = poolOf(mons).slice(0, 8);
+          let c = 0;
+          for (const cand of pool) {
+            if (window.__pcStop) break;
+            c++; addM(cand);
+            const co = clone(cand), mod = new Map([[cand.uid, cheapMod(co)]]);
+            let best = null;
+            const slots = mons.length < maxTeam ? [-1, ...mons.keys()] : [...mons.keys()];
+            for (const i of slots) {
+              if (window.__pcStop) break;
+              say(`🔁 교체 후보 ${c}/${pool.length} (${nm(co.id)}) 계산 중…`);
+              const t2 = mons.slice(); if (i < 0) t2.push(cand); else t2[i] = cand;
+              if (t2.filter(m => isMega(m.id)).length > 1) continue;
+              const v = await evalFn(t2, mod);
+              if (!best || v > best.v) best = { v, i };
+            }
+            if (best) {
+              const out2 = best.i < 0 ? null : clone(mons[best.i]);
+              const need = [co.level < 100 ? `Lv${co.level}→100` : '', mod.get(cand.uid).taste ? '포켓블록' : ''].filter(Boolean).join('·');
+              res.push({ swap: true, label: `${out2 ? `${nm(out2.id)}${out2.shiny ? '★' : ''} 빼고 ` : '빈 칸에 '}<b>${nm(co.id)}${co.shiny ? '★' : ''} R${co.rank || 0}</b> 넣기`, v: best.v, cost: need ? `(${need} 가정)` : '' });
+            }
+          }
+          render(out, base, unit, res, fmt);
+          say(window.__pcStop ? '⏹ 중지 — 거기까지 결과' : '✅ 완료');
+        } finally {
+          mons.forEach(reset); added.forEach(m => { reset(m); const j = S.mons.indexOf(m); if (j >= 0) S.mons.splice(j, 1); });
+        }
+      };
+      // 사탕공장
+      if (CR && q('#cdrun')) {
+        const { b, o } = box('#cdrec', 'cdinv');
+        const runMod = (mons, type, from, mods) => {
+          const keepET = S.eventTeams && S.eventTeams.candy, keepC = JSON.stringify(S.candy || {});
+          applyMods(mons, mods);
+          window.__CT = type; S.eventTeams = S.eventTeams || {}; S.eventTeams.candy = mons.map(m => m.uid);
+          S.candy = { ...JSON.parse(keepC), played: null, runs: 0, run: null };
+          st.tower = null; st.zone = null; st.league = null; st.battle = null;
+          let floor = 0;
+          try { if (A.Adventure.startTower(true, 'candy', from)) { for (let i = 0; i < 1500000; i++) { let end = false; for (const e of (A.Adventure.step() || [])) if (e.type === 'towerEnd') { floor = e.floor; end = true; } if (end || !st.tower) break; } } } catch (e) {}
+          S.candy = JSON.parse(keepC); if (S.eventTeams) S.eventTeams.candy = keepET; st.tower = null; window.__CT = null;
+          mons.forEach(reset);
+          return floor;
+        };
+        let busy2 = false;
+        b.onclick = async () => {
+          if (busy2) return; busy2 = true;
+          try {
+            const type = q('#cdty').value, from = +q('#cdst').value;
+            const allowed = m => { try { return CR.allowed ? CR.allowed(m) : true; } catch (e) { return true; } };
+            await runInvest({
+              ins: () => qa('.cdm'), out: o, sayEl: q('#cdmsg'), unit: '층', maxTeam: 6, fmt: v => `${Math.round(v)}층`,
+              evalFn: async (t, mods) => { const a1 = runMod(t, type, from, mods); await new Promise(r => setTimeout(r, 0)); const a2 = runMod(t, type, from, mods); await new Promise(r => setTimeout(r, 0)); return (a1 + a2) / 2; },
+              poolOf: team => score(bestCopies(allowed), repsOf([type])).map(x => x.m).filter(m => !team.some(t => t.id === m.id)),
+            });
+          } finally { busy2 = false; }
+        };
+      }
+      // 포켓블록 보스
+      if (BB && BB.plan && q('#blrun')) {
+        const { b, o } = box('#blrec', 'blinv');
+        const days = we => { const out = []; const d = new Date(2027, 0, 4); while (out.length < 6) { const w2 = d.getDay(); if ((w2 === 0 || w2 === 6) === we) out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); d.setDate(d.getDate() + 1); } return out; };
+        let busy3 = false;
+        b.onclick = async () => {
+          if (busy3) return; busy3 = true;
+          try {
+            const boss = +q('#blb').value, taste = q('#blt').value, D = days(q('#bld').value === 'we');
+            await runInvest({
+              ins: () => qa('.blm'), out: o, sayEl: q('#blmsg'), unit: '단계', maxTeam: 10, fmt: v => `${v.toFixed(1)}단계`,
+              evalFn: async (t, mods) => { let s2 = 0; for (const day of D) { const ms = t.map(m => { const x = clone(m); const md = mods && mods.get(m.uid); if (md) { if (md.rank != null) x.rank = md.rank; if (md.level) x.level = md.level; if (md.taste) { const s = G.statsOf(x); x.taste = TASTE[s.atk >= s.spa ? 'phys' : 'spec']; } } return x; }); let r; try { r = BB.plan(ms, { day, boss, taste }); } catch (e) { r = { step: 0, pct: 0 }; } s2 += (r.step || 0) + Math.min(0.99, r.pct || 0); } await new Promise(r => setTimeout(r, 0)); return s2 / D.length; },
+              poolOf: team => score(bestCopies(), [{ id: boss, level: 100, boss: true }]).map(x => x.m).filter(m => !team.some(t => t.id === m.id)),
+            });
+          } finally { busy3 = false; }
+        };
+      }
+    }
   })();
   // ===== 기술 잠금 (칸마다) =====
   (() => {
