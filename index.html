@@ -2037,7 +2037,7 @@ function setup() {
       // 이번 주
       if (j && j.mega && j.mega.boss) {
         const dow = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', weekday: 'short' }).format(new Date());
-        parts.push(`<div style="margin:8px 0 2px;font-weight:700">📆 이번 주</div><div>💎 전설 메가레이드: <b>${nmS(j.mega.boss)}</b> <span style="font-size:11px;color:#888">${dow === 'Tue' ? '<b style="color:#16a34a">오늘(화요일) 열림</b>' : '화요일에만 열려'}</span></div>`);
+        parts.push(`<div style="margin:8px 0 2px;font-weight:700">📆 이번 주</div><div>💎 전설 메가레이드: <b>${nmS(j.mega.boss)}</b> <span style="font-size:11px;color:#888">${dow === 'Tue' ? '<b style="color:#16a34a">오늘(화요일) 열림</b>' : '화요일에만 열려'}</span></div>` + (j.megaNext && j.megaNext.boss ? `<div>➡ 다음 주(${j.megaNext.week}~) 메가레이드: <b>${nmS(j.megaNext.boss)}</b></div>` : ''));
       }
       try {
         const tw = sv.tower || {}, wk = A.Tower.weekKey();
