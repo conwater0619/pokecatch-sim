@@ -1850,6 +1850,7 @@
     const msToReset = () => { const now = Date.now(); const d0 = parisDay(now); let lo = now, hi = now + 26 * 3600e3; while (hi - lo > 60e3) { const mid = (lo + hi) / 2; if (parisDay(mid) === d0) lo = mid; else hi = mid; } return hi - now; };
     const hm = ms => { const m = Math.max(0, Math.round(ms / 60e3)); return `${Math.floor(m / 60)}시간 ${m % 60}분`; };
     let cache = { day: null, data: null };
+    let synced = false;
     const loadDay = async day => {
       if (cache.day === day && cache.data) return cache.data;
       try { const r = await F(DAYURL + day + '.json', { cache: 'no-cache' }); if (r.ok) { const j = await r.json(); if (j && j.day === day) { cache = { day, data: j }; return j; } } } catch (e) {}
@@ -1913,6 +1914,13 @@
         if (open.length || shut.length) parts.push(`<div style="margin:8px 0 2px;font-weight:700">🌗 시간 조건 전설 엘리트</div><div>지금 열림: ${open.join(', ') || '없음'}</div><div style="font-size:12px;color:#888">닫힘: ${shut.join(', ') || '없음'}</div>`);
       } catch (e) {}
       q('#dyout').innerHTML = parts.join('');
+      // 사탕공장·포록보스 칸 기본값을 오늘 것으로 (한 번만)
+      if (j && !synced) {
+        synced = true;
+        const set = (sel, v) => { const el = ROOT.querySelector(sel); if (el && v != null && [...el.options].some(o => o.value === String(v))) el.value = String(v); };
+        if (j.candy && j.candy.day === day) set('#cdty', j.candy.type);
+        if (j.bloc && j.bloc.day === day) { set('#blb', j.bloc.boss); set('#blt', j.bloc.taste); }
+      }
     };
     q('#dyref').onclick = () => { cache = { day: null, data: null }; render(); };
     render();
