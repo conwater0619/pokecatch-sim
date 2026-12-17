@@ -2067,7 +2067,7 @@ function setup() {
     const el = document.createElement('div'); el.id = 'secEL';
     [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV|DY)$/.test(c.id)).forEach(c => el.appendChild(c));
     const bar = document.createElement('div'); bar.className = 'pctabs';
-    bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:1 1 30%;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button>`;
+    bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:1 1 30%;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button><button id="pcreset" title="입력한 팀·결과·뺀 포켓몬·기술 잠금을 전부 비우기" style="flex:1 1 30%">🧹 초기화</button>`;
     const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY');
     host.insertBefore(bar, first); host.insertBefore(el, first);
     const style = document.createElement('style');
@@ -2087,8 +2087,23 @@ function setup() {
       secs.forEach(([s]) => { const n = host.querySelector('#' + s); if (n) n.style.display = s === id ? '' : 'none'; });
       bar.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === id));
     };
+    let resetArm = 0;
+    const confirmReset = () => { const b = host.querySelector('#pcreset'); if (Date.now() - resetArm < 3000) { resetArm = 0; b.textContent = '🧹 초기화'; return true; } resetArm = Date.now(); b.textContent = '한 번 더 누르면 초기화'; setTimeout(() => { if (resetArm && Date.now() - resetArm >= 3000) b.textContent = '🧹 초기화'; }, 3100); return false; };
+    const doReset = () => {
+      window.__pcStop = true;
+      host.querySelectorAll('.pcm,.ugm,.cdm,.blm,.lvm').forEach(x => { x.value = ''; });
+      host.querySelectorAll('.pcr,.pct').forEach(x => { x.value = ''; });
+      host.querySelectorAll('.pcpin,.ugpin').forEach(x => { x.checked = false; });
+      ['#pcres', '#results', '#pcrecout', '#pcinv', '#pcbanrec', '#ugout', '#ug4out', '#cdout', '#blout', '#cdinvout', '#blinvout', '#lvout', '#twout', '#rtout', '#slout'].forEach(sel => { const e2 = host.querySelector(sel); if (e2) e2.innerHTML = ''; });
+      ['#pcprog', '#prog', '#pcrecmsg', '#ugmsg', '#ug4msg', '#cdmsg', '#blmsg', '#lvmsg', '#twmsg', '#rtmsg'].forEach(sel => { const e2 = host.querySelector(sel); if (e2) e2.textContent = ''; });
+      if (window.__pcExcl) window.__pcExcl.clear();
+      window.__pcBan = {}; host.querySelectorAll('.pcmv').forEach(b => { b.textContent = '기술'; });
+      window.__ugPlanned = [];
+      setTimeout(() => { window.__pcStop = false; }, 300);
+    };
     bar.onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
+      if (b.id === 'pcreset') { if (confirmReset()) doReset(); return; }
       if (b.id === 'pcstop') { window.__pcStop = true; b.textContent = '⏹ 중지 중…'; setTimeout(() => { b.textContent = '⏹ 중지'; }, 1500); return; }
       if (b.dataset.s) show(b.dataset.s);
     };
