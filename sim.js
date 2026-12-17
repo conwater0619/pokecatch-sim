@@ -660,6 +660,7 @@
         const ok = t => t.filter(m => isMega(m.id)).length <= 1;
         let evals = 0;
         try {
+          const built = [];
           for (const { key, i } of order) {
             if (window.__pcStop) break;
             const pool = scoredBy[key].map(x => x.m).filter(m => !taken.has(m.uid)).slice(0, PN);
@@ -675,6 +676,28 @@
               say(`🔍 ${i + 1}번 칸 ${TK[key] || key} · 조합 ${evals}개… 최고 ${Math.round(cur.avg)}층`);
             }
             team.forEach(m => taken.add(m.uid));
+            built.push({ key, i, team });
+          }
+          // 팀을 다른 칸(테마)에 넣는 게 나은지: 팀×칸 전부 돌려보고 원석 가치 합이 제일 큰 배치로
+          let finalPairs = built.map(b => ({ ...b, moved: false }));
+          if (built.length > 1 && !window.__pcStop) {
+            const gvAt = f => { const st0 = starts.filter(x => x <= recStart(f)).pop() || 1; const t = tabRow(st0, f); return (t ? t.geo.reduce((a, n, k) => a + n * GW[k], 0) : 0) + f / 1000; };
+            const val = built.map(() => []), reachM = built.map(() => []);
+            for (let t = 0; t < built.length; t++) for (let s2 = 0; s2 < built.length; s2++) {
+              if (window.__pcStop) break;
+              if (t === s2) { const r = await runMany(built[t].team, built[s2].key, 1, 3); reachM[t][s2] = r.avg; val[t][s2] = gvAt(r.avg); continue; }
+              say(`🔄 팀 ${t + 1}을 ${built[s2].i + 1}번 칸(${TK[built[s2].key] || built[s2].key})에 넣어보는 중…`);
+              const r = await runMany(built[t].team, built[s2].key, 1, 3); reachM[t][s2] = r.avg; val[t][s2] = gvAt(r.avg);
+            }
+            if (!window.__pcStop) {
+              const perms = a => a.length <= 1 ? [a] : a.flatMap((x, k) => perms([...a.slice(0, k), ...a.slice(k + 1)]).map(r => [x, ...r]));
+              let best = null;
+              for (const pm of perms([...built.keys()])) { const v = pm.reduce((sum, t, s2) => sum + val[t][s2], 0); if (!best || v > best.v + 1e-9) best = { v, pm }; }
+              finalPairs = best.pm.map((t, s2) => ({ key: built[s2].key, i: built[s2].i, team: built[t].team, moved: t !== s2 }));
+            }
+          }
+          for (const { key, i, team, moved } of finalPairs) {
+            if (window.__pcStop) break;
             // 시작층별 보상 비교
             const per = [];
             const NR = +((q('#ug4n') || {}).value || 0);
@@ -685,7 +708,7 @@
               const want = starts.filter(x => x <= recStart(reach.avg)).pop() || 1;
               const bestG = per.find(x => x.start === want) || per[0];
               const bestM = per.slice().sort((a, b) => b.money - a.money)[0] || per[0];
-              plans.push({ key, i, team, per, bestG, bestM, reach: reach.avg });
+              plans.push({ key, i, team, per, bestG, bestM, reach: reach.avg, moved });
               continue;
             }
             for (const st0 of starts) {
@@ -696,14 +719,14 @@
             const okStarts = per.filter(p => p.floors > p.start + 10);
             const bestG = okStarts.slice().sort((a, b) => (b.gv - a.gv) || (b.money - a.money))[0] || per[0];
             const bestM = okStarts.slice().sort((a, b) => b.money - a.money)[0] || per[0];
-            plans.push({ key, i, team, per, bestG, bestM });
+            plans.push({ key, i, team, per, bestG, bestM, moved });
           }
         } finally { busy4 = false; }
         plans.sort((a, b) => a.i - b.i);
         window.__ugPlanned = plans.flatMap(p => p.team.map(m => m.uid));
         const geoTxt = g => g.map((n, k) => n >= 0.05 ? `${GN[k]} ${n.toFixed(1)}` : '').filter(Boolean).join(' · ') || '없음';
         q('#ug4out').innerHTML = plans.map((p, pi) => `<div style="border-top:1px solid #cde5d2;padding:6px 0">
-          <b>${p.i + 1}번 칸 · ${TK[p.key] || p.key}</b> → <b style="color:#15803d">${p.bestG.start}층에서 시작</b> <span style="font-size:12px;color:#666">(평균 ${Math.round(p.bestG.floors)}층 도달)</span> <button class="ug4use" data-i="${pi}">넣기</button><br>
+          <b>${p.i + 1}번 칸 · ${TK[p.key] || p.key}</b>${p.moved ? ' <span style="font-size:11px;color:#7c3aed">🔄 다른 칸용으로 짠 팀이 여기서 더 나아서 바꿈</span>' : ''} → <b style="color:#15803d">${p.bestG.start}층에서 시작</b> <span style="font-size:12px;color:#666">(평균 ${Math.round(p.bestG.floors)}층 도달)</span> <button class="ug4use" data-i="${pi}">넣기</button><br>
           <span style="font-size:13px">${p.team.map(m => { const o = clone(m); return `${nm(o.id)}${o.shiny ? '★' : ''} R${o.rank || 0}`; }).join(' · ')}</span>
           <table style="width:100%;font-size:11px;border-collapse:collapse;margin-top:3px"><tr style="color:#666"><td>시작</td><td>도달</td><td>원석 (평균 개수)</td><td>돈</td></tr>${p.reach ? `<tr><td colspan="4" style="color:#888">평균표 기준 (내 팀 도달 ${Math.round(p.reach)}층 ≈ ${bucket(p.reach)}층 줄)</td></tr>` : ''}
           ${p.per.map(x => `<tr style="${x === p.bestG ? 'background:#e9fbe9;font-weight:700' : ''}"><td>${x.start}층</td><td>${Math.round(x.floors)}</td><td>${geoTxt(x.geo)}</td><td>${Math.round(x.money / 1e4)}만${x === p.bestM ? ' 💰' : ''}</td></tr>`).join('')}</table></div>`).join('')
