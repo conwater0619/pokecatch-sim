@@ -448,14 +448,25 @@
         <select id="ugn"><option value="3">3번</option><option value="5" selected>5번</option><option value="10">10번</option></select>
       </div>
       ${[0, 1, 2].map(i => `<div style="display:flex;gap:4px;margin:4px 0"><input class="ugm" list="${DLID}" placeholder="${i + 1}번" style="flex:1;font-size:14px;min-width:0"><label title="추천할 때 고정" style="font-size:12px"><input type="checkbox" class="ugpin">📌</label></div>`).join('')}
-      <label style="font-size:12px"><input type="checkbox" id="ugskip" checked> 오늘 이미 지하 간 포켓몬은 추천에서 빼기</label>
+      <label style="font-size:12px"><input type="checkbox" id="ugskip" checked> 오늘 이미 지하 간 포켓몬·탐사 중·방금 4칸으로 짠 포켓몬은 추천에서 빼기</label>
       <div style="margin:6px 0"><button id="ugrun">시뮬 돌리기</button> <button id="ugrec">추천 찾기</button> <span id="ugmsg" style="font-size:12px"></span></div>
       <div style="font-size:11px;color:#666">지금 랭크·레벨 그대로 계산 · 결과는 도달 층 평균(최저~최고)</div>
       <div id="ugout"></div>`;
     (ROOT === document ? document.getElementById('stepSim') : ROOT).appendChild(wrap);
     const clone = m => JSON.parse(BASE.get(m.uid) || JSON.stringify(m));
     const isMega = id => !!(G.DEX[id] || {}).mega;
-    const usedToday = () => { try { const u = S.under || {}; const day = U.dayKey ? U.dayKey() : u.day; return u.day === day ? (u.used || {}) : {}; } catch (e) { return {}; } };
+    // 오늘 이미 보낸 포켓몬: 이 브라우저의 최신 세이브(시뮬 켠 뒤에 보낸 것까지) + 지금 탐사 중인 칸 + 방금 짠 4칸 계획
+    const usedToday = () => {
+      const out = {};
+      try {
+        let sv = S; try { const raw = localStorage.getItem('gachamon-save-v1'); if (raw) { const j = JSON.parse(raw); if (j && j.under) sv = j; } } catch (e) {}
+        const u = sv.under || {}; const day = U.dayKey ? U.dayKey() : u.day;
+        if (u.day === day) Object.assign(out, u.used || {});
+        for (const sl of (u.slots || [])) for (const m of (sl && sl.mons) || []) if (m && m.uid) out[m.uid] = 1;
+      } catch (e) {}
+      for (const uid of (window.__ugPlanned || [])) out[uid] = 1;
+      return out;
+    };
     const runMany = async (mons, key, start, n) => {
       const th = U.themeOf(key), fl = [];
       for (let i = 0; i < n; i++) {
@@ -668,6 +679,7 @@
           }
         } finally { busy4 = false; }
         plans.sort((a, b) => a.i - b.i);
+        window.__ugPlanned = plans.flatMap(p => p.team.map(m => m.uid));
         const geoTxt = g => g.map((n, k) => n >= 0.05 ? `${GN[k]} ${n.toFixed(1)}` : '').filter(Boolean).join(' · ') || '없음';
         q('#ug4out').innerHTML = plans.map((p, pi) => `<div style="border-top:1px solid #cde5d2;padding:6px 0">
           <b>${p.i + 1}번 칸 · ${TK[p.key] || p.key}</b> → <b style="color:#15803d">${p.bestG.start}층에서 시작</b> <span style="font-size:12px;color:#666">(평균 ${Math.round(p.bestG.floors)}층 도달)</span> <button class="ug4use" data-i="${pi}">넣기</button><br>
@@ -1712,7 +1724,7 @@
         <select id="lvmax"><option value="6">최대 6시간</option><option value="12" selected>12시간</option><option value="24">24시간</option></select>
         <button id="lvcur">지금 파티 불러오기</button> <button id="lvload">관동 리그 팀 불러오기</button>
         <label style="font-size:12px"><input type="checkbox" id="lvfeed" checked> 나온 경험치사탕도 Lv100 안 된 포켓몬한테 나눠 먹이기</label>
-        <label style="font-size:12px"><input type="checkbox" id="lvbuff" checked> 열매 버프 켠 걸로 (파인열매 경험치×1.25 · 랑사열매 돈×1.25 · 나나열매 레어 아이템×2)</label></div>
+        <label style="font-size:12px"><input type="checkbox" id="lvbuff" checked> 열매 버프 켠 걸로 (파인열매 경험치×1.25 · 랑사열매 돈×1.25 · 나나열매 희귀 포켓몬 등장×2)</label></div>
       <div id="lvslots">${[0, 1, 2, 3, 4, 5].map(i => `<input class="lvm" list="${dl}" placeholder="${i + 1}번 포켓몬" style="width:100%;box-sizing:border-box;margin:2px 0">`).join('')}</div>
       <div style="margin:6px 0"><button id="lvrun">계산</button> <span id="lvmsg" style="font-size:12px"></span></div>
       <div id="lvout" style="font-size:13px"></div>`;
