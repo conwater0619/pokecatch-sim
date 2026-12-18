@@ -112,7 +112,7 @@
   <div style="color:#666;font-size:11px">실제 게임 전투엔진 · 저장/통신 차단됨 · 세이브 안 바뀜</div>
   <div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap">
     ${sel(BOSSES.map(([v, t]) => [v, t]), 'pcboss')}
-    ${sel([1, 2, 3, 4, 5].map(k => [k, '엘리트 ' + ['I', 'II', 'III', 'IV', 'V'][k - 1]]), 'pctier')}
+    ${sel([1, 2, 3, 4, 5, 6].map(k => [k, k === 6 ? '✨ 이로치전 (엘5 다음)' : '엘리트 ' + ['I', 'II', 'III', 'IV', 'V'][k - 1]]), 'pctier')}
     ${sel([[30, '30판'], [60, '60판'], [100, '100판'], [200, '200판']], 'pcn')}
     <label><input type="checkbox" class="pclv" checked> 레벨100</label>
   </div>
@@ -234,7 +234,7 @@
       Object.assign(m, o);
       if (rankMode !== 'tier') return;  // 지금 상태 그대로
       const ov = MINOV && MINOV.get(m.uid) || {};
-      if (ov.rank !== false && (m.rank || 0) < tier) m.rank = tier;
+      if (ov.rank !== false && (m.rank || 0) < Math.min(5, tier)) m.rank = Math.min(5, tier);
       if (ov.taste !== false && !m.taste) { const s = G.statsOf(m); m.taste = s.atk >= s.spa ? TASTE.phys : TASTE.spec; }
       if (ov.level !== false && m.level < 100) m.level = 100;
     };
@@ -244,7 +244,7 @@
     const ok = team => team.filter(m => isLeg(m.id)).length <= 1 && team.filter(m => isMega(m.id)).length <= 1 && apartOk(team);
     const key = team => team.map(m => m.uid).sort().join(',');
 
-    const costParts = (team, tier) => { let g = 0, l = 0, t = 0; for (const m of team) { const o = JSON.parse(BASE.get(m.uid)); for (let r = (o.rank || 0) + 1; r <= tier; r++) g += r; if (o.level < 100) l++; if (!o.taste) t++; } return { g, l, t }; };
+    const costParts = (team, tier) => { let g = 0, l = 0, t = 0; for (const m of team) { const o = JSON.parse(BASE.get(m.uid)); for (let r = (o.rank || 0) + 1; r <= Math.min(5, tier); r++) g += r; if (o.level < 100) l++; if (!o.taste) t++; } return { g, l, t }; };
     const costOf = (team, tier) => { const c = costParts(team, tier); return c.g * 100 + c.l * 10 + c.t; };
     return async (BOSS, tier, rankMode, Q, fixed, say, tgt) => {
       rebuildBest();
@@ -340,7 +340,7 @@
           const ups = [];
           team.forEach(m => {
             const o = JSON.parse(BASE.get(m.uid));
-            if ((o.rank || 0) < tier) { let g = 0; for (let r = (o.rank || 0) + 1; r <= tier; r++) g += r; ups.push({ m, o, k: 'rank', w: 100 + g, g }); }
+            if ((o.rank || 0) < Math.min(5, tier)) { let g = 0; for (let r = (o.rank || 0) + 1; r <= Math.min(5, tier); r++) g += r; ups.push({ m, o, k: 'rank', w: 100 + g, g }); }
             if (o.level < 100) ups.push({ m, o, k: 'level', w: 10 + (100 - o.level) / 10 });
             if (!o.taste) ups.push({ m, o, k: 'taste', w: 1 });
           });
@@ -429,7 +429,7 @@
           if (!m) return;
           const o = JSON.parse(BASE.get(m.uid));
           const need = k => !r.minInv || r.minInv.ups.some(u => u.m === m && u.k === k && !u.off);
-          rs[i].value = rankMode === 'tier' && (o.rank || 0) < tier && need('rank') ? String(tier) : '';
+          rs[i].value = rankMode === 'tier' && (o.rank || 0) < Math.min(5, tier) && need('rank') ? String(Math.min(5, tier)) : '';
           ts[i].value = '';
           if (rankMode === 'tier' && !o.taste && need('taste')) { const s = G.statsOf(o); ts[i].value = s.atk >= s.spa ? 'phys' : 'spec'; }
         });
