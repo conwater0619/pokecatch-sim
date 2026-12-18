@@ -217,13 +217,17 @@
     const LZ = A.LegendZones;
     const isLeg = id => { const d = G.DEX[id] || {}; return !!(d.legendary || d.mythical) || G.tierIndex(id) >= 3; };
     const isMega = id => !!(G.DEX[id] || {}).mega;
-    const best = new Map();  // 종마다 제일 좋은 개체 1마리
-    for (const m of own) {
-      const o = JSON.parse(BASE.get(m.uid));
-      const k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level;
-      const cur = best.get(o.id);
-      if (!cur || k > cur.k) best.set(o.id, { m, k });
-    }
+    const best = new Map();  // 종마다 제일 좋은 개체 1마리 (세이브 다시 읽으면 포켓몬 객체가 바뀌니 매번 새로 만듦)
+    const rebuildBest = () => {
+      best.clear();
+      for (const m of own) {
+        const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m));
+        const k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level;
+        const cur = best.get(o.id);
+        if (!cur || k > cur.k) best.set(o.id, { m, k });
+      }
+    };
+    rebuildBest();
     const prep = (m, tier, rankMode) => {
       const o = JSON.parse(BASE.get(m.uid));
       for (const k of Object.keys(m)) delete m[k];
@@ -243,6 +247,7 @@
     const costParts = (team, tier) => { let g = 0, l = 0, t = 0; for (const m of team) { const o = JSON.parse(BASE.get(m.uid)); for (let r = (o.rank || 0) + 1; r <= tier; r++) g += r; if (o.level < 100) l++; if (!o.taste) t++; } return { g, l, t }; };
     const costOf = (team, tier) => { const c = costParts(team, tier); return c.g * 100 + c.l * 10 + c.t; };
     return async (BOSS, tier, rankMode, Q, fixed, say, tgt) => {
+      rebuildBest();
       const useCost = rankMode === 'tier' && tgt != null;
       const okR = r => useCost && !r.cut && r.w / r.n >= tgt - 1e-9;
       const better = (a, b) => { const A1 = okR(a), B1 = okR(b); if (A1 && B1) { const ca = costOf(a.team, tier), cb = costOf(b.team, tier); return ca < cb || (ca === cb && a.sc > b.sc + 1e-9); } if (A1 !== B1) return A1; return a.sc > b.sc + 1e-9; };
