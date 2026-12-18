@@ -2001,6 +2001,43 @@
     setInterval(() => { if (document.body.contains(w)) render(); }, 60e3);
   })();
 
+  // ===== 세이브 자동 연동 (같은 브라우저의 게임 탭이 저장하면 다시 읽기) =====
+  (() => {
+    const q = s => ROOT.querySelector(s);
+    const bar = document.createElement('div');
+    bar.id = 'pcsync'; bar.style.cssText = 'font-size:12px;margin:4px 0;padding:4px 6px;border-radius:6px;background:#f1f5f9';
+    bar.innerHTML = `<span id="pcsyncmsg">💾 세이브: 시뮬 켤 때 읽음</span> <button id="pcsyncbtn" style="font-size:11px">지금 다시 읽기</button> <label style="font-size:11px"><input type="checkbox" id="pcsyncauto" checked> 게임에서 저장되면 자동으로</label>`;
+    const head = q('#pccopy'); (head ? head.parentElement : ROOT.firstElementChild).after(bar);
+    const busy = () => [...ROOT.querySelectorAll('[id$="msg"],#pcprog')].some(e => /⏳|🔍|💰|📏|🔄|⬆|🔁|✔ 최종/.test(e.textContent || ''));
+    const hhmm = () => { const d = new Date(); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`; };
+    const reload = () => {
+      let j = null;
+      try { const raw = localStorage.getItem('gachamon-save-v1'); if (raw) { j = JSON.parse(raw); if (j && !j.mons && A.SaveWire && A.SaveWire.unpack) j = A.SaveWire.unpack(j); } } catch (e) {}
+      if (!j || !j.mons) { q('#pcsyncmsg').textContent = '❌ 세이브를 못 읽었어'; return false; }
+      for (const [k, v] of Object.entries(j)) S[k] = v;           // 게임 상태를 최신 세이브로 (없는 키는 그대로 둠)
+      const fresh = G.ownedMons().filter(m => G.DEX[m.id]);
+      BASE.clear(); for (const m of G.ownedMons()) BASE.set(m.uid, JSON.stringify(m));
+      own.length = 0; own.push(...fresh);
+      sorted.length = 0; sorted.push(...[...own].sort((a, b) => (b.rank || 0) - (a.rank || 0) || (b.shiny ? 1 : 0) - (a.shiny ? 1 : 0) || b.level - a.level));
+      // 칸에 들어 있던 포켓몬은 uid로 다시 맞춤
+      const keep = [...ROOT.querySelectorAll('input[list]')].map(inp => { const m = byLabel.get(inp.value.trim()); return [inp, m && m.uid]; });
+      byLabel.clear(); for (const m of own) byLabel.set(label(m), m);
+      const dl = document.getElementById('pcdl'); if (dl) dl.innerHTML = sorted.map(m => `<option value="${label(m)}">`).join('');
+      for (const [inp, uid] of keep) { if (!uid) continue; const m = own.find(x => x.uid === uid); inp.value = m ? label(m) : ''; }
+      q('#pcsyncmsg').textContent = `💾 세이브: ${hhmm()}에 다시 읽음 (포켓몬 ${own.length}마리)`;
+      return true;
+    };
+    q('#pcsyncbtn').onclick = () => { if (busy()) { q('#pcsyncmsg').textContent = '⚠ 계산 중엔 못 읽어. 끝나고 눌러줘'; return; } reload(); };
+    let pending = null;
+    window.addEventListener('storage', e => {
+      if (e.key !== 'gachamon-save-v1') return;
+      if (!q('#pcsyncauto').checked) { q('#pcsyncmsg').textContent = '💾 게임에서 새로 저장됨 — [지금 다시 읽기]를 눌러줘'; return; }
+      clearTimeout(pending);
+      const tryIt = () => { if (busy()) { q('#pcsyncmsg').textContent = '💾 새 세이브 있음 — 계산 끝나면 읽을게'; pending = setTimeout(tryIt, 5000); return; } reload(); };
+      pending = setTimeout(tryIt, 3000);
+    });
+  })();
+
   // ===== 탭 UI =====
   (() => {
     const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
