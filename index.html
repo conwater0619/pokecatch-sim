@@ -963,6 +963,13 @@ function setup() {
       let v = 0; for (const f of foes) { try { v += A.Adventure.counterValue(clone(m), f) || 0; } catch (e) {} }
       return { m, v };
     }).sort((a, b) => b.v - a.v);
+    // 교체 후보 고를 때: 레벨 낮은 애도 Lv100·포켓블록 해줬다고 치고 점수 매김 (실제 교체 평가도 그 가정이라)
+    const score100 = (mons, foes) => mons.map(m => {
+      const o = clone(m); if (o.level < 100) o.level = 100;
+      if (!o.taste) { try { const s = G.statsOf(o); o.taste = TASTE[s.atk >= s.spa ? 'phys' : 'spec']; } catch (e) {} }
+      let v = 0; for (const f of foes) { try { v += A.Adventure.counterValue(JSON.parse(JSON.stringify(o)), f) || 0; } catch (e) {} }
+      return { m, v };
+    }).sort((a, b) => b.v - a.v);
     const repsOf = types => {
       const out = [];
       for (const ty of types) {
@@ -1184,7 +1191,7 @@ function setup() {
             await runInvest({
               ins: () => qa('.cdm'), out: o, sayEl: q('#cdmsg'), unit: '층', maxTeam: 6, fmt: v => `${Math.round(v)}층`,
               evalFn: async (t, mods) => { const a1 = runMod(t, type, from, mods); await new Promise(r => setTimeout(r, 0)); const a2 = runMod(t, type, from, mods); await new Promise(r => setTimeout(r, 0)); return (a1 + a2) / 2; },
-              poolOf: team => score(bestCopies(allowed), repsOf([type])).map(x => x.m).filter(m => !team.some(t => t.id === m.id)),
+              poolOf: team => score100(bestCopies(allowed), repsOf([type])).map(x => x.m).filter(m => !team.some(t => t.id === m.id)),
             });
           } finally { busy2 = false; }
         };
@@ -1201,7 +1208,7 @@ function setup() {
             await runInvest({
               ins: () => qa('.blm'), out: o, sayEl: q('#blmsg'), unit: '단계', maxTeam: 10, fmt: v => `${v.toFixed(1)}단계`,
               evalFn: async (t, mods) => { let s2 = 0; for (const day of D) { const ms = t.map(m => { const x = clone(m); const md = mods && mods.get(m.uid); if (md) { if (md.rank != null) x.rank = md.rank; if (md.level) x.level = md.level; if (md.taste) { const s = G.statsOf(x); x.taste = TASTE[s.atk >= s.spa ? 'phys' : 'spec']; } } return x; }); let r; try { r = BB.plan(ms, { day, boss, taste }); } catch (e) { r = { step: 0, pct: 0 }; } s2 += (r.step || 0) + Math.min(0.99, r.pct || 0); } await new Promise(r => setTimeout(r, 0)); return s2 / D.length; },
-              poolOf: team => score(bestCopies(), [{ id: boss, level: 100, boss: true }]).map(x => x.m).filter(m => !team.some(t => t.id === m.id)),
+              poolOf: team => score100(bestCopies(), [{ id: boss, level: 100, boss: true }]).map(x => x.m).filter(m => !team.some(t => t.id === m.id)),
             });
           } finally { busy3 = false; }
         };
