@@ -171,6 +171,9 @@ function setup() {
   })();
   const TIERS = ['I', 'II', 'III', 'IV', 'V'];
   const TASTE = { phys: { h: 'spa', n: 25, sw: {}, up: { atk: 25 } }, spec: { h: 'atk', n: 25, sw: {}, up: { spa: 25 } } };
+  // 게임 규칙: 같이 못 쓰는 조합 (예: 레시라무+화이트큐레무, 제크로무+블랙큐레무) — 같이 넣으면 게임이 한 마리를 빼버림
+  const APART = (A.CONFIG && A.CONFIG.TEAM_APART) || [[643, [64602]], [644, [64601]]];
+  const apartOk = team => { const ids = team.map(m => m.id); return !APART.some(([a, bs]) => ids.includes(a) && bs.some(b => ids.includes(b))); };
   const own = G.ownedMons().filter(m => G.DEX[m.id]);
   const nm = id => G.DEX[id]?.name || ('#' + id);
   const inBox = m => S.mons.some(x => x.uid === m.uid);
@@ -296,7 +299,7 @@ function setup() {
     let MINOV = null;  // 최소 투자 계산용: uid → {rank,taste,level} 중 false면 그 투자는 안 한 걸로
     const unprep = m => { const o = JSON.parse(BASE.get(m.uid)); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); };
     const fight = (B, tier) => runBattle(B, tier);
-    const ok = team => team.filter(m => isLeg(m.id)).length <= 1 && team.filter(m => isMega(m.id)).length <= 1;
+    const ok = team => team.filter(m => isLeg(m.id)).length <= 1 && team.filter(m => isMega(m.id)).length <= 1 && apartOk(team);
     const key = team => team.map(m => m.uid).sort().join(',');
 
     const costParts = (team, tier) => { let g = 0, l = 0, t = 0; for (const m of team) { const o = JSON.parse(BASE.get(m.uid)); for (let r = (o.rank || 0) + 1; r <= tier; r++) g += r; if (o.level < 100) l++; if (!o.taste) t++; } return { g, l, t }; };
@@ -596,7 +599,7 @@ function setup() {
       scored.sort((a, b) => b.v - a.v);
       const pool = [...fixed];
       for (const x of scored) { if (pool.length >= 12 + fixed.length) break; if (!pool.includes(x.m)) pool.push(x.m); }
-      const ok = t => t.filter(m => isMega(m.id)).length <= 1;
+      const ok = t => t.filter(m => isMega(m.id)).length <= 1 && apartOk(t);
       const cache = new Map(); let evals = 0;
       const key2 = t => t.map(m => m.uid).sort().join(',');
       const ev = async (t, n) => { const k = key2(t) + '|' + n; if (cache.has(k)) return cache.get(k); const r = await runMany(t, key, start, n); const res = { t: t.slice(), ...r, n }; cache.set(k, res); evals++; return res; };
@@ -734,7 +737,7 @@ function setup() {
         // 쓸 만한 후보가 적은 테마부터 (센 포켓몬을 먼저 뺏기지 않게)
         const order = TH.map(({ key, i }) => ({ key, i, scarce: scoredBy[key].filter(x => x.v >= scoredBy[key][0].v * 0.8).length })).sort((a, b) => a.scarce - b.scarce);
         const taken = new Set(), plans = [];
-        const ok = t => t.filter(m => isMega(m.id)).length <= 1;
+        const ok = t => t.filter(m => isMega(m.id)).length <= 1 && apartOk(t);
         let evals = 0;
         try {
           const built = [];
@@ -974,7 +977,7 @@ function setup() {
             if (window.__pcStop) break;
             if (team.includes(c)) continue;
             const t2 = team.slice(); t2[i] = c;
-            if (t2.filter(m => isMega(m.id)).length > 1) continue;
+            if (t2.filter(m => isMega(m.id)).length > 1 || !apartOk(t2)) continue;
             const r = await ev(t2);
             if (r.sc > cur.sc + 1e-9) { team = t2; cur = r; imp = true; }
             say(evals, cur);
@@ -1031,7 +1034,7 @@ function setup() {
         const pool = sc.slice(0, 14).map(x => x.m);
         const added = pool.filter(m => !S.mons.includes(m)); added.forEach(m => S.mons.push(m));
         const evalFn = async t => { const f1 = runOnce(t, type, from); await new Promise(r => setTimeout(r, 0)); const f2 = runOnce(t, type, from); return { team: t.slice(), sc: (f1 + f2) / 2 }; };
-        let team = []; for (const x of sc) { if (team.length >= 6) break; if (pool.includes(x.m) && !(isMega(x.m.id) && team.some(m => isMega(m.id)))) team.push(x.m); }
+        let team = []; for (const x of sc) { if (team.length >= 6) break; if (pool.includes(x.m) && !(isMega(x.m.id) && team.some(m => isMega(m.id))) && apartOk([...team, x.m])) team.push(x.m); }
         const res = await climb(team, pool, 6, evalFn, (n, c) => say(`🔍 조합 ${n}개 확인… 지금 최고 ${Math.round(c.sc)}층`), 2);
         const tops = [...res.cache.values()].sort((a, b) => b.sc - a.sc);
         const uniq = [], seen = new Set();
@@ -1061,7 +1064,7 @@ function setup() {
         const D3 = dates(we, 3), D10 = dates(we, 10);
         const sc = score(bestCopies(), [{ id: boss, level: 100, boss: true }]);
         const pool = sc.slice(0, 24).map(x => x.m);
-        let team = []; for (const x of sc) { if (team.length >= 10) break; if (!(isMega(x.m.id) && team.some(m => isMega(m.id)))) team.push(x.m); }
+        let team = []; for (const x of sc) { if (team.length >= 10) break; if (!(isMega(x.m.id) && team.some(m => isMega(m.id))) && apartOk([...team, x.m])) team.push(x.m); }
         const res = await climb(team, pool, 10, async t => plan(t, D3), (n, c) => say(`🔍 조합 ${n}개 확인… 지금 최고 ${c.sc.toFixed(1)}단계`), 2);
         // 순서(앞 3마리 보너스) 맞추기
         say('🔀 출전 순서 맞추는 중…');
@@ -1134,7 +1137,7 @@ function setup() {
               if (window.__pcStop) break;
               say(`🔁 교체 후보 ${c}/${pool.length} (${nm(co.id)}) 계산 중…`);
               const t2 = mons.slice(); if (i < 0) t2.push(cand); else t2[i] = cand;
-              if (t2.filter(m => isMega(m.id)).length > 1) continue;
+              if (t2.filter(m => isMega(m.id)).length > 1 || !apartOk(t2)) continue;
               const v = await evalFn(t2, mod);
               if (!best || v > best.v) best = { v, i };
             }
