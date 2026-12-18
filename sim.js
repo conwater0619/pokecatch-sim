@@ -83,7 +83,14 @@
   const TASTE = { phys: { h: 'spa', n: 25, sw: {}, up: { atk: 25 } }, spec: { h: 'atk', n: 25, sw: {}, up: { spa: 25 } } };
   // 게임 규칙: 같이 못 쓰는 조합 (예: 레시라무+화이트큐레무, 제크로무+블랙큐레무) — 같이 넣으면 게임이 한 마리를 빼버림
   const APART = (A.CONFIG && A.CONFIG.TEAM_APART) || [[643, [64602]], [644, [64601]]];
-  const apartOk = team => { const ids = team.map(m => m.id); return !APART.some(([a, bs]) => ids.includes(a) && bs.some(b => ids.includes(b))); };
+  // 같은 포켓몬의 다른 폼(쉐이미·스카이폼, 큐레무 3종, 로토무 폼들 등)도 한 팀에 하나만 — 게임 규칙(FORMS.single)
+  const formKey = id => { if ((G.DEX[id] || {}).mega) return 'mega'; let k = null; try { k = A.FORMS && A.FORMS.single ? A.FORMS.single(id) : null; } catch (e) {} return k != null ? 'f:' + k : 'sp:' + id; };
+  const apartOk = team => {
+    const ids = team.map(m => m.id);
+    if (APART.some(([a, bs]) => ids.includes(a) && bs.some(b => ids.includes(b)))) return false;
+    const seen = new Set(); for (const id of ids) { const k = formKey(id); if (k === 'mega') continue; if (seen.has(k)) return false; seen.add(k); }
+    return true;
+  };
   const own = G.ownedMons().filter(m => G.DEX[m.id]);
   const nm = id => G.DEX[id]?.name || ('#' + id);
   const inBox = m => S.mons.some(x => x.uid === m.uid);
