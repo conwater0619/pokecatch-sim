@@ -1660,7 +1660,7 @@
       const LOOK = +q('#sllook').value;
       // 조합마다 앞으로 LOOK판 결과
       const seqs = [];
-      for (const ua of [3, 2, 1]) for (const bet of BETS) {
+      for (const ua of [3]) for (const bet of BETS) {  // 게임엔 줄 수 고르는 버튼이 없어서 항상 5줄
         const key = `${bet}x${ua}`, n0 = Math.max(0, Math.floor(+sq[key] || 0));
         const r = []; for (let k = 0; k < LOOK; k++) r.push(spin(key, n0 + k, ua));
         seqs.push({ key, bet, ua, n0, r, pos: 0 });
