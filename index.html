@@ -532,7 +532,7 @@ function setup() {
       <div style="font-size:11px;color:#666">지금 랭크·레벨 그대로 계산 · 결과는 도달 층 평균(최저~최고)</div>
       <div id="ugout"></div>`;
     (ROOT === document ? document.getElementById('stepSim') : ROOT).appendChild(wrap);
-    const clone = m => JSON.parse(BASE.get(m.uid) || JSON.stringify(m));
+    const clone = m => { const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m)); if (window.__pc100 && o.level < 100) { o.level = 100; o.xp = 0; } return o; };
     const isMega = id => !!(G.DEX[id] || {}).mega;
     // 오늘 이미 보낸 포켓몬: 이 브라우저의 최신 세이브(시뮬 켠 뒤에 보낸 것까지) + 지금 탐사 중인 칸 + 방금 짠 4칸 계획
     const usedToday = () => {
@@ -838,7 +838,7 @@ function setup() {
     const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
     const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
     let dayf = {}; try { dayf = JSON.parse(Storage.prototype.getItem.call(window.localStorage, 'pokecatch.dayfile') || '{}') || {}; } catch (e) {}
-    const clone = m => JSON.parse(BASE.get(m.uid) || JSON.stringify(m));
+    const clone = m => { const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m)); if (window.__pc100 && o.level < 100) { o.level = 100; o.xp = 0; } return o; };
     const pickMons = cls => { const v = qa(cls).map(x => x.value.trim()).filter(Boolean); const ms = v.map(x => byLabel.get(x)); return ms.some(m => !m) ? null : ms; };
     const slotHtml = (cls, n) => Array.from({ length: n }, (_, i) => `<input class="${cls}" list="${DLID}" placeholder="${i + 1}번" style="width:100%;font-size:14px;margin:2px 0">`).join('');
     const fill = (cls, uids) => qa(cls).forEach((x, i) => { const m = own.find(o => o.uid === uids[i]); x.value = m ? label(m) : ''; });
@@ -947,7 +947,7 @@ function setup() {
   (() => {
     const CR = A.CandyRun, BB = A.BlocBoss;
     const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
-    const clone = m => JSON.parse(BASE.get(m.uid) || JSON.stringify(m));
+    const clone = m => { const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m)); if (window.__pc100 && o.level < 100) { o.level = 100; o.xp = 0; } return o; };
     const reset = m => { const o = clone(m); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); };
     const isMega = id => !!(G.DEX[id] || {}).mega;
     const bestCopies = filter => {
@@ -2093,7 +2093,7 @@ function setup() {
     const el = document.createElement('div'); el.id = 'secEL';
     [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV|DY)$/.test(c.id)).forEach(c => el.appendChild(c));
     const bar = document.createElement('div'); bar.className = 'pctabs';
-    bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:1 1 30%;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button><button id="pcreset" title="입력한 팀·결과·뺀 포켓몬·기술 잠금을 전부 비우기" style="flex:1 1 30%">🧹 초기화</button>`;
+    bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:1 1 30%;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button><button id="pcreset" title="입력한 팀·결과·뺀 포켓몬·기술 잠금을 전부 비우기" style="flex:1 1 30%">🧹 초기화</button><button id="pc100" title="사탕공장·포켓블록 보스·지하탐사 계산(시뮬·추천·뭘 더 키우면)에서 Lv100 미만 포켓몬을 Lv100으로 치고 계산. 엘리트·리그는 아래 \'레벨100\' 체크로 따로 정해" style="flex:1 1 100%">📈 Lv100 가정: 끔</button>`;
     const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY');
     host.insertBefore(bar, first); host.insertBefore(el, first);
     const style = document.createElement('style');
@@ -2129,6 +2129,7 @@ function setup() {
     bar.onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.id === 'pcreset') { if (confirmReset()) doReset(); return; }
+      if (b.id === 'pc100') { window.__pc100 = !window.__pc100; b.textContent = '📈 Lv100 가정: ' + (window.__pc100 ? '켬 (사탕공장·블록보스·지하)' : '끔'); b.style.background = window.__pc100 ? '#dcfce7' : ''; return; }
       if (b.id === 'pcstop') { window.__pcStop = true; b.textContent = '⏹ 중지 중…'; setTimeout(() => { b.textContent = '⏹ 중지'; }, 1500); return; }
       if (b.dataset.s) show(b.dataset.s);
     };
