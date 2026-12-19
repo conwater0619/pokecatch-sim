@@ -2057,24 +2057,97 @@
     });
   })();
 
+  // ===== 🎲 순번 (야생 이로치 조우 · 메가스톤 · 슈프림 원석) — 세이브만 읽음 =====
+  (() => {
+    const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
+    if (!host || host.querySelector('#secSQ')) return;
+    const readSv = () => {
+      try { const raw = localStorage.getItem('gachamon-save-v1'); if (raw) { let j = JSON.parse(raw); if (j && !j.mons && A.SaveWire && A.SaveWire.unpack) j = A.SaveWire.unpack(j); if (j && j.trainer) return j; } } catch (e) {}
+      return S;
+    };
+    const B = [24348, 41597, 15337, 49222];
+    const H = g => { let a = 1779033703 ^ (B[0] << 16 | B[1]), b = 3144134277 ^ (B[2] << 16 | B[3]); for (let i = 0; i < g.length; i++) { const c = g.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ a >>> 16, 2246822507) ^ Math.imul(b ^ b >>> 13, 3266489909); b = Math.imul(b ^ b >>> 16, 2246822507) ^ Math.imul(a ^ a >>> 13, 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)) / 9007199254740992; };
+    const w = document.createElement('div');
+    w.id = 'secSQ'; w.style.cssText = 'margin-top:12px;padding:8px;background:#f5f3ff;border-radius:8px';
+    w.innerHTML = `<b>🎲 순번표</b> <button id="sqrun" style="font-size:12px">다시 계산</button> <span id="sqmsg" style="font-size:12px;color:#666"></span>
+      <div style="font-size:11px;color:#666;margin:4px 0">게임은 계정마다 정해진 순서(고정 난수)로 이로치·메가스톤을 정해. 그래서 앞으로 몇 번째에 나오는지 미리 알 수 있어. 숫자는 전부 "지금부터 N번째"야 (다음이 1번째). 세이브만 읽고 아무것도 안 바꿔.</div>
+      <div id="sqout" style="font-size:13px"></div>`;
+    host.appendChild(w);
+    const q = s => ROOT.querySelector(s);
+    const run = () => {
+      const sv = readSv(), T = sv.trainer || {}, M = sv.mega || {};
+      const F = (g, k, d = 0) => H(`${T.since ?? ''}:${T.id ?? ''}|${g}|${k}|${d}`);
+      const cnt = (o, k) => { const v = o && o[k]; return Array.isArray(v) ? (+v[0] || 0) + (+v[1] || 0) : 0; };
+      const own = k => [cnt(M.g, k) > 0 ? 1 : 0, cnt(M.s, k) > 0 ? 1 : 0];
+      const L = 5000, row = (a, b) => `<tr><td style="padding:2px 6px 2px 0;white-space:nowrap">${a}</td><td>${b}</td></tr>`, tbl = r => `<table style="border-collapse:collapse;font-size:12px">${r.join('')}</table>`;
+      let h = '';
+      // 1) 야생 이로치 조우
+      const wn = Number.isFinite(sv.wildN) ? sv.wildN : Math.max(0, Math.floor(+(sv.stats && sv.stats.battles) || 0));
+      const wl = [];
+      for (let k = wn; k < wn + 60000 && wl.length < 12; k++) {
+        const r = F('wild', k); if (r >= 1 / 512) continue;
+        let need = 0; for (let d = 0; d < 4; d++) need = Math.max(need, F('wildcatch', k, d));
+        const cond = r < 1 / 2048 ? '<b style="color:#16a34a">어디서든</b>' : r < 1 / 1024 ? '도감 완성 지방 <b>또는</b> 스타열매' : '도감 완성 지방 <b>+</b> 스타열매';
+        wl.push(row(`<b>${(k - wn + 1).toLocaleString()}번째</b> <span style="color:#888">(${(k + 1).toLocaleString()})</span>`, `${cond} · 포획 ${Math.round(Math.pow(need, 4) * 1000) / 10}%`));
+      }
+      h += `<div style="margin:8px 0 4px;font-weight:700">✨ 야생 이로치 조우 <span style="font-weight:400;font-size:11px;color:#666">지금까지 야생 배틀 ${wn.toLocaleString()}회 · 시간당 약 165~195회</span></div>${tbl(wl)}
+        <div style="font-size:11px;color:#666;margin:2px 0 6px">기본 1/2048 · 그 지방 도감을 다 채웠으면 2배 · 스타열매 2배. 포획률은 그 이상으로 던지면 잡히는 값이야 (괄호는 누적 배틀 번호)</div>`;
+      // 2) 메가 레이드
+      const RAIDS = [['slowbronite', '야도란'], ['gyaradosite', '갸라도스'], ['absolite', '앱솔'], ['abomasite', '눈설왕'], ['pidgeotite', '피죤투'], ['manectite', '썬더볼트'], ['altarianite', '파비코리'], ['glalitite', '얼음귀신'], ['sharpedonite', '샤크니아'], ['lucarionite', '루카리오', 1, 1]];
+      const r1 = [];
+      for (const [k, name, alw, gem] of RAIDS) {
+        const n = Math.max(0, Math.floor(+(M.r && M.r[k]) || 0)), o = own(k), g = gem ?? 0.03; let nn = '', ss = '';
+        if (o[0] && o[1]) continue;
+        if (!o[0]) for (let i = n; i < n + L; i++) { const sh = alw || F('mraid:' + k, i, 0) < 0.1; if (F('mraid:' + k, i, 1) < g && !sh) { nn = i - n + 1; break; } }
+        if (!o[1]) for (let i = n; i < n + L; i++) { const sh = alw || F('mraid:' + k, i, 0) < 0.1; if (sh && F('mraid:' + k, i, 1) < g) { ss = i - n + 1; break; } }
+        r1.push(row(name, [o[0] ? '' : `일반 ${nn}번째`, o[1] ? '' : `이로치 ${ss}번째`].filter(Boolean).join(' · ')));
+      }
+      h += `<div style="margin:8px 0 4px;font-weight:700">💎 메가 레이드 (N번째 승리)</div>${r1.length ? tbl(r1) : '전부 보유'}<div style="font-size:11px;color:#666;margin:2px 0 6px">12/15부터 레이드 이로치 스톤에 천장이 생겨서, 천장이 먼저 오면 더 빨리 나올 수 있어</div>`;
+      // 3) 야생 메가스톤
+      const DROPS = [[['venusaurite'], 'venusaurite', .01, '이상해꽃'], [['charizardite-x', 'charizardite-y'], 'charizardite', .01, '리자몽'], [['blastoisinite'], 'blastoisinite', .01, '거북왕'], [['beedrillite'], 'beedrillite', .01, '독침붕'], [['pinsirite'], 'pinsirite', .03, '쁘사이저'], [['scizorite'], 'scizorite', .03, '핫삼'], [['heracronite'], 'heracronite', .03, '헤라크로스'], [['houndoominite'], 'houndoominite', .015, '헬가'], [['tyranitarite'], 'tyranitarite', .03, '마기라스'], [['sceptilite'], 'sceptilite', .01, '나무킹'], [['blazikenite'], 'blazikenite', .01, '번치코'], [['swampertite'], 'swampertite', .01, '대짱이'], [['mawilite'], 'mawilite', .03, '입치트'], [['aggronite'], 'aggronite', .01, '보스로라'], [['lopunnite'], 'lopunnite', .01, '이어롭']];
+      const r2 = [];
+      for (const [gems, tag, rate, name] of DROPS) {
+        const n = Math.max(0, Math.floor(+(M.n && M.n[tag]) || 0)), st = {}; for (const g of gems) st[g] = own(g);
+        const left = () => gems.filter(g => !(st[g][0] && st[g][1])); const seq = [];
+        for (let i = n; i < n + L && left().length && seq.length < 4; i++) { if (F('gem:' + tag, i, 0) >= rate) continue; const J = left(), y = J[Math.min(J.length - 1, Math.floor(F('gem:' + tag, i, 1) * J.length))]; const sh = st[y][0] ? 1 : st[y][1] ? 0 : (F('gem:' + tag, i, 2) < 0.1 ? 1 : 0); st[y][sh] = 1; seq.push(`${i - n + 1}번째 ${gems.length > 1 ? (y.endsWith('x') ? 'X ' : 'Y ') : ''}${sh ? '<b>이로치</b>' : '일반'}`); }
+        if (seq.length) r2.push(row(name, seq.join(' → ')));
+      }
+      h += `<div style="margin:8px 0 4px;font-weight:700">🪨 야생 메가스톤 (그 계열을 N번째로 쓰러뜨릴 때 · 포획은 안 셈)</div>${r2.length ? tbl(r2) : '전부 보유'}`;
+      // 4) 특정 장소
+      const SP = [['gengarite', '팬텀'], ['ampharosite', '전룡'], ['medichamite', '요가램'], ['cameruptite', '폭타'], ['banettite', '다크펫'], ['galladite', '엘레이드']];
+      const r3 = [];
+      for (const [k, name] of SP) { const n = Math.max(0, Math.floor(+(M.q && M.q[k]) || 0)), st = [...own(k)], seq = []; for (let i = n; i < n + L && !(st[0] && st[1]); i++) { if (F('spot:' + k, i, 0) >= 0.01) continue; const sh = st[0] ? 1 : st[1] ? 0 : (F('spot:' + k, i, 1) < 0.1 ? 1 : 0); st[sh] = 1; seq.push(`${i - n + 1}번째 ${sh ? '<b>이로치</b>' : '일반'}`); } if (seq.length) r3.push(row(name, seq.join(' → '))); }
+      h += `<div style="margin:8px 0 4px;font-weight:700">📍 특정 장소 메가스톤 (그 포켓몬을 파티에 넣고 N번째로 들어갈 때 · 15배틀 간격)</div>${r3.length ? tbl(r3) : '전부 보유'}`;
+      // 5) 슈프림 원석
+      { const KEYS = [['aerodactylite', '프테라'], ['steelixite', '강철톤'], ['sablenite', '깜까미']], st = Object.fromEntries(KEYS.map(([k]) => [k, own(k)])), n = +(sv.under && sv.under.opened && sv.under.opened[4]) || 0, seq = [];
+        for (let i = n; i < n + L && seq.length < 6; i++) { const J = KEYS.filter(([k]) => !(st[k][0] && st[k][1])); if (!J.length) break; if (F('geode4', i, 20) >= 0.1) continue; const [y, yn] = J[Math.min(J.length - 1, Math.floor(F('geode4', i, 21) * J.length))], sh = st[y][0] ? 1 : st[y][1] ? 0 : (F('geode4', i, 22) < 0.1 ? 1 : 0); st[y][sh] = 1; seq.push(`${i - n + 1}번째 ${yn} ${sh ? '<b>이로치</b>' : '일반'}`); }
+        h += `<div style="margin:8px 0 4px;font-weight:700">⛏ 지하 슈프림 원석 (N번째로 깔 때)</div>${seq.join(' → ') || '전부 보유'}`; }
+      h += `<div style="font-size:11px;color:#666;margin-top:8px">알 이로치는 부화할 때 서버가 정해서 미리 알 수 없어 (이로치 부모 1/16, 블루리 2배)</div>`;
+      q('#sqout').innerHTML = h;
+      const d = new Date(); q('#sqmsg').textContent = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')} 세이브 기준`;
+    };
+    q('#sqrun').onclick = run;
+    try { run(); } catch (e) { q('#sqout').textContent = '❌ ' + String(e).slice(0, 80); }
+  })();
+
   // ===== 탭 UI =====
   (() => {
     const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
     if (!host || host.querySelector('.pctabs')) return;
-    const secs = [['secDY', '📅 오늘'], ['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트'], ['secSL', '🎰 슬롯'], ['secTW', '🗼 타워'], ['secLV', '📈 렙업']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
+    const secs = [['secDY', '📅 오늘'], ['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트'], ['secSL', '🎰 슬롯'], ['secTW', '🗼 타워'], ['secLV', '📈 렙업'], ['secSQ', '🎲 순번']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
     const keep = new Set(ROOT === document ? [] : [...host.children].slice(0, 3));
     const el = document.createElement('div'); el.id = 'secEL';
-    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV|DY)$/.test(c.id)).forEach(c => el.appendChild(c));
+    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV|DY|SQ)$/.test(c.id)).forEach(c => el.appendChild(c));
     const bar = document.createElement('div'); bar.className = 'pctabs';
     bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:1 1 30%;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button><button id="pcreset" title="입력한 팀·결과·뺀 포켓몬·기술 잠금을 전부 비우기" style="flex:1 1 30%">🧹 초기화</button><button id="pc100" title="사탕공장·포켓블록 보스·지하탐사 계산(시뮬·추천·뭘 더 키우면)에서 Lv100 미만 포켓몬을 Lv100으로 치고 계산. 엘리트·리그는 아래 \'레벨100\' 체크로 따로 정해" style="flex:1 1 100%">📈 Lv100 가정: 끔</button>`;
-    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY');
+    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY,#secSQ');
     host.insertBefore(bar, first); host.insertBefore(el, first);
     const style = document.createElement('style');
     style.textContent = `
       .pctabs{display:flex;flex-wrap:wrap;gap:4px;position:sticky;top:${ROOT === document ? 0 : -12}px;background:#fff;padding:6px 0;margin:6px 0;z-index:5}
       .pctabs button{flex:1 1 30%;min-width:0;border:1px solid #c9d2f5;background:#f3f5ff;border-radius:8px;padding:8px 2px;font-weight:700;cursor:pointer;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .pctabs button.on{background:#4a6cf7;color:#fff;border-color:#4a6cf7}
-      #secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY{margin-top:4px!important}
+      #secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY,#secSQ{margin-top:4px!important}
       #pcsim button,#stepSim button{border-radius:8px;border:1px solid #ccd3e6;background:#fff;padding:5px 10px;cursor:pointer;min-height:34px;font-size:13px}
       #pcsim select,#pcsim input:not([type=checkbox]){border:1px solid #ccd3e6;border-radius:6px;padding:4px 6px;min-height:34px;font-size:13px;background:#fff}
       #pcsim #pcrun,#run,#pcrec,#ugrec,#cdrec,#blrec{background:#4a6cf7!important;color:#fff!important;border:0!important;font-weight:700}
