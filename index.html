@@ -423,6 +423,25 @@ function setup() {
         const c1 = await climb(startFrom([]));
         if (!c1) return { err: '전투 시작 실패' };
         if (deep && !window.__pcStop && supList.length) { say('🔍 상태이상 요원을 넣고 한 번 더 찾는 중…'); await climb(startFrom(supList.slice(0, 2))); }
+        // 전설·메가는 한 마리씩만이라 한 칸씩 바꾸기로는 잘 안 넘어감 → 지금 최고 팀에서 전설·메가를 상위 4마리씩 짝지어 바꿔 보고, 제일 나은 데서 다시 출발
+        if (deep && !window.__pcStop) {
+          const bestR = [...cache.values()].filter(r => !r.cut).sort(cmp)[0];
+          if (bestR) {
+            const T = bestR.team, li = T.findIndex(m => isLeg(m.id)), mi = T.findIndex(m => isMega(m.id));
+            const inPool = f => scored.map(x => x.m).filter(m => pool.includes(m) && f(m.id)).slice(0, 4);
+            const Ls = li >= 0 && !fixed.includes(T[li]) ? inPool(isLeg) : [null], Ms = mi >= 0 && !fixed.includes(T[mi]) ? inPool(isMega) : [null];
+            let seed = null, seedR = null, k2 = 0;
+            for (const L of Ls) for (const M of Ms) {
+              if (window.__pcStop) break;
+              const t2 = T.slice(); if (L) t2[li] = L; if (M) t2[mi] = M;
+              if (key(t2) === key(T) || !ok(t2)) continue;
+              say(`🔍 전설·메가 바꿔보는 중… (${++k2})`);
+              const r = await evalTeam(t2, Q);
+              if (!seedR || better(r, seedR)) { seed = t2; seedR = r; }
+            }
+            if (seed) await climb(seed);
+          }
+        }
         // 4) 상위 후보를 더 많이 돌려서 확정 (짧은 판수에선 운으로 튄 팀이 섞이니, 2배 판수 결과가 있으면 그걸로 줄 세움)
         const byKey = new Map();
         for (const r of cache.values()) { if (r.cut) continue; const k = key(r.team); const o = byKey.get(k); if (!o || r.n > o.n) byKey.set(k, r); }
