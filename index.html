@@ -314,7 +314,9 @@ function setup() {
     return async (BOSS, tier, rankMode, Q, fixed, say, tgt) => {
       const useCost = rankMode === 'tier' && tgt != null;
       const okR = r => useCost && !r.cut && r.w / r.n >= tgt - 1e-9;
-      const better = (a, b) => { const A1 = okR(a), B1 = okR(b); if (A1 && B1) { const ca = costOf(a.team, tier), cb = costOf(b.team, tier); return ca < cb || (ca === cb && a.sc > b.sc + 1e-9); } if (A1 !== B1) return A1; return a.sc > b.sc + 1e-9; };
+      // 목표 못 넘은 팀끼리는 '이긴 판 수'를 먼저 봄 (진행도만 보면 매번 95% 깎고 지는 팀이 40% 이기는 팀보다 높게 나옴)
+      const val = r => r.w / r.n + 0.2 * r.sc;
+      const better = (a, b) => { const A1 = okR(a), B1 = okR(b); if (A1 && B1) { const ca = costOf(a.team, tier), cb = costOf(b.team, tier); return ca < cb || (ca === cb && a.sc > b.sc + 1e-9); } if (A1 !== B1) return A1; return val(a) > val(b) + 1e-9; };
       const cmp = (a, b) => better(a, b) ? -1 : better(b, a) ? 1 : 0;
       let foes;
       if (isLeague(BOSS)) foes = leagueFoes(BOSS.slice(2)).map(id => ({ id, level: 100, boss: false }));
@@ -376,7 +378,7 @@ function setup() {
         for (let b = 0; b < n; b++) {
           G.healTeam(); team.forEach(m => prep(m, tier, rankMode)); const r = fight(BOSS, tier); if (r === null) { sc = -1; break; } sc += r; if (r === 1) w++; done++;
           // 남은 판을 다 이겨도 지금 최고를 못 넘으면 그만 (가지치기)
-          if (beat != null && (sc + (n - done)) / n <= beat) { cut = true; break; }
+          if (beat != null && (w + (n - done)) / n + 0.2 * (sc + (n - done)) / n <= beat) { cut = true; break; }
         }
         team.forEach(unprep);
         const res = cut ? { team: team.slice(), sc: (sc + (n - done)) / n - 1e-6, w: Math.round(w * n / Math.max(1, done)), n, cut: true } : { team: team.slice(), sc: sc / n, w, n };
@@ -405,7 +407,7 @@ function setup() {
                 if (!ok(t2)) continue;
                 const okC = okR(cur);
                 if (okC && costOf(t2, tier) >= costOf(team, tier)) continue;  // 이미 목표 넘었으면 더 싼 팀만 볼 가치가 있음
-                let r = await evalTeam(t2, Q, false, okC ? null : cur.sc);
+                let r = await evalTeam(t2, Q, false, okC ? null : val(cur));
                 if (!r.cut && better(r, cur)) {
                   // 운으로 튄 건지 판수를 두 배로 늘려 두 팀 다시 비교 (꼼꼼히·보통)
                   if (Q >= 10 && !okR(r)) { const r2 = await evalTeam(t2, Q * 2), c2 = await evalTeam(team, Q * 2); if (!better(r2, c2)) continue; r = { ...r }; }
