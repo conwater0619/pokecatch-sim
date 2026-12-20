@@ -226,6 +226,15 @@
         const cur = best.get(o.id);
         if (!cur || k > cur.k) best.set(o.id, { m, k });
       }
+      // 같은 종을 R3 이상으로 2마리 키웠으면(일반·이로치 등) 둘째도 후보로 — 한 팀엔 하나만 들어가지만, 지금 그대로 모드처럼 레벨 차이로 둘째가 더 나을 때가 있음
+      const firsts = new Set([...best.values()].map(x => x.m)), sec = new Map();
+      for (const m of own) {
+        if (firsts.has(m)) continue;
+        const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m)); if ((o.rank || 0) < 3) continue;
+        const k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level, c = sec.get(o.id);
+        if (!c || k > c.k) sec.set(o.id, { m, k });
+      }
+      for (const [id, v] of sec) best.set(id + '#2', v);
     };
     rebuildBest();
     const prep = (m, tier, rankMode) => {
@@ -769,6 +778,10 @@
         const skip = q('#ugskip').checked ? usedToday() : {};
         const best = new Map();
         for (const m of own) { if (skip[m.uid]) continue; const o = clone(m), k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level; const c = best.get(o.id); if (!c || k > c.k) best.set(o.id, { m, k }); }
+        // 칸마다 팀이 따로라서, 같은 종을 R3 이상으로 2마리 키웠으면(일반·이로치) 둘 다 다른 칸에 쓸 수 있게 둘째도 후보로
+        { const firsts = new Set([...best.values()].map(x => x.m)), sec = new Map();
+          for (const m of own) { if (skip[m.uid] || firsts.has(m)) continue; const o = clone(m); if ((o.rank || 0) < 3) continue; const k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level, c = sec.get(o.id); if (!c || k > c.k) sec.set(o.id, { m, k }); }
+          for (const [id, v] of sec) best.set(id + '#2', v); }
         const cands = [...best.values()].map(x => x.m);
         // 테마별 화력 점수
         const scoredBy = {};
