@@ -273,7 +273,26 @@
       const addP = m => { if (m && !pool.includes(m)) pool.push(m); };
       fixed.forEach(addP);
       scored.filter(x => tips.has(x.m.id)).forEach(x => addP(x.m));
-      const PMAX = isLeague(BOSS) ? 16 : 22;
+      // 상태이상 요원: 상성 점수엔 안 잡히지만 실전에서 도움 되는 애들 (독·화상·마비·수면 50%↑ 기술, 그 보스한테 걸리는 것만)
+      try {
+        const ST = A.STATUS;
+        if (ST && ST.effectOf) {
+          const sup = [];
+          for (const x of scored) {
+            let ln = []; try { ln = G.learnOf({ id: x.m.id, level: 100 }) || []; } catch (e) {}
+            let best = 0;
+            for (const [lv, mk] of ln) {
+              if (lv > 100) continue;
+              const ef = ST.effectOf(mk); if (!ef || !['poison', 'burn', 'paralysis', 'sleep'].includes(ef.status) || ef.chance < 50) continue;
+              if (!foes.some(f => { try { return ST.canGet({ id: f.id }, ef.status); } catch (e) { return true; } })) continue;
+              best = Math.max(best, ef.chance);
+            }
+            if (best) sup.push(x);
+          }
+          sup.slice(0, isLeague(BOSS) ? 3 : 6).forEach(x => addP(x.m));
+        }
+      } catch (e) {}
+      const PMAX = (isLeague(BOSS) ? 16 : 22) + (Q >= 16 ? 8 : 0);
       for (const x of scored) { if (pool.length >= PMAX) break; addP(x.m); }
       const outBox = pool.filter(m => !S.mons.includes(m));
       outBox.forEach(m => S.mons.push(m));
