@@ -467,7 +467,7 @@ function setup() {
       say(window.__pcStop ? `⏹ 중지함 — 지금까지 ${res.evals}개 중 최고 결과` : `✅ 조합 ${res.evals}개 확인 완료`);
       const miHtml = mi => {
         const need = mi.ups.filter(u => !u.off), skip = mi.ups.filter(u => u.off);
-        const lab = u => `${nm(u.o.id)}${u.o.shiny ? '★' : ''} ${u.k === 'rank' ? `R${u.o.rank || 0}→R${tier}` : u.k === 'level' ? `Lv${u.o.level}→100` : '포켓블록'}`;
+        const lab = u => `${nm(u.o.id)}${u.o.shiny ? '★' : ''} ${u.k === 'rank' ? `R${u.o.rank || 0}→R${Math.min(5, tier)}` : u.k === 'level' ? `Lv${u.o.level}→100` : '포켓블록'}`;
         const gems = need.filter(u => u.k === 'rank').reduce((a, u) => a + u.g, 0), lv = need.filter(u => u.k === 'level').length, tt = need.filter(u => u.k === 'taste').length;
         return `<div style="margin-top:4px;padding:5px 8px;background:#fffbea;border:1px solid #f3e3a1;border-radius:8px;font-size:12px">
           💰 <b>최소 투자: ${need.length ? [gems ? `주얼 ${gems}개` : '', lv ? `레벨업 ${lv}마리` : '', tt ? `포켓블록 ${tt}마리` : ''].filter(Boolean).join(' · ') : '투자 없이 지금 그대로'}</b> → 승률 <b>${Math.round(mi.rate * 100)}%</b> <span style="color:#666">(다 키우면 ${Math.round(mi.full * 100)}%)</span>
@@ -1327,9 +1327,10 @@ function setup() {
           return ` · 주얼 ${need}개 필요 (보유: ${kinds})`;
         } catch (e) { return ''; }
       };
+      const shown = res.filter(v => v.p > base + 1e-9 || (Math.abs(v.p - base) < 1e-9 && v.sc > base0.sc + 0.005));
       out.innerHTML = `<div style="margin:8px 0;padding:8px;border:1px solid #dfe3ee;border-radius:8px">
         <b>투자 효과</b> <span style="font-size:12px;color:#666">지금 승률 ${Math.round(base * 100)}% · 평균 진행도 ${prog(base0.sc)}% · 각 ${N}판 · 한 마리씩만 바꿨을 때</span>
-        ${res.map(v => { const o = JSON.parse(snap[v.i]); const d = Math.round((v.p - base) * 100); const p = Math.round(v.p * 100); const g = Math.round((v.sc - base0.sc) * 100);
+        ${shown.length ? '' : '<div style="font-size:13px;margin:6px 0">😶 한 마리만 바꿔서 승률이 오르는 투자는 없어 (팀 구성을 바꿔야 할 수도)</div>'}${shown.map(v => { const o = JSON.parse(snap[v.i]); const d = Math.round((v.p - base) * 100); const p = Math.round(v.p * 100); const g = Math.round((v.sc - base0.sc) * 100);
           return `<div style="margin:6px 0"><div style="font-size:13px"><b>${nm(o.id)}${o.shiny ? '★' : ''}</b> ${v.what} → 승률 <b>${p}%</b> <span style="color:${d > 0 ? '#16a34a' : d < 0 ? '#dc2626' : '#666'}">(${d > 0 ? '+' : ''}${d}%p)</span> · 진행도 ${g > 0 ? '+' : ''}${g}<span style="font-size:11px;color:#666">${cost(v)}</span></div>
           <div style="height:6px;background:#eef1fb;border-radius:3px"><div style="height:6px;width:${Math.max(p, 2)}%;background:${d > 0 ? '#4a6cf7' : g > 0 ? '#9fb0f5' : '#c7cbe0'};border-radius:3px"></div></div></div>`; }).join('')}
         <div style="font-size:11px;color:#666">진행도 = 이기기 전까지 보스(리그는 상대)를 얼마나 몰아붙였는지. 승률이 둘 다 0%일 때 어느 쪽이 더 가까운지 비교용 · ±5%p 정도는 운 차이일 수 있어.</div></div>`;
