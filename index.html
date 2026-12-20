@@ -337,6 +337,7 @@ function setup() {
       const addP = m => { if (m && !pool.includes(m)) pool.push(m); };
       fixed.forEach(addP);
       scored.filter(x => tips.has(x.m.id)).forEach(x => addP(x.m));
+      let supList = [];
       // 상태이상 요원: 상성 점수엔 안 잡히지만 실전에서 도움 되는 애들 (독·화상·마비·수면 50%↑ 기술, 그 보스한테 걸리는 것만)
       try {
         const ST = A.STATUS;
@@ -354,6 +355,7 @@ function setup() {
             if (best) sup.push(x);
           }
           sup.slice(0, isLeague(BOSS) ? 3 : 6).forEach(x => addP(x.m));
+          supList = sup.slice(0, 6).map(x => x.m);
         }
       } catch (e) {}
       const PMAX = (isLeague(BOSS) ? 16 : 22) + (Q >= 16 ? 8 : 0);
@@ -385,33 +387,45 @@ function setup() {
       };
       try {
         // 2) 시작 팀: 고정 + 점수 순 (전설·메가 1마리 규칙)
-        let team = fixed.slice(0, 6);
-        for (const x of scored) { if (team.length >= 6) break; if (!pool.includes(x.m) || team.includes(x.m)) continue; if (ok([...team, x.m])) team.push(x.m); }
-        let cur = await evalTeam(team, Q);
-        if (cur.sc < 0) return { err: '전투 시작 실패' };
-        // 3) 한 칸씩 바꿔보기
-        for (let pass = 0; pass < (isLeague(BOSS) ? 2 : 3); pass++) {
-          let improved = false;
-          for (let i = 0; i < team.length; i++) {
-            if (fixed.includes(team[i])) continue;
-            for (const c of pool) {
-              if (window.__pcStop) break;
-              if (team.includes(c)) continue;
-              const t2 = team.slice(); t2[i] = c;
-              if (!ok(t2)) continue;
-              const okC = okR(cur);
-              if (okC && costOf(t2, tier) >= costOf(team, tier)) continue;  // 이미 목표 넘었으면 더 싼 팀만 볼 가치가 있음
-              const r = await evalTeam(t2, Q, false, okC ? null : cur.sc);
-              if (!r.cut && better(r, cur)) { team = t2; cur = r; improved = true; }
-              say(okR(cur) ? `🔍 조합 ${evals}개 확인… 목표 넘는 팀 중 최소 투자 찾는 중 (지금 ${Math.round(cur.w / cur.n * 100)}%)` : `🔍 조합 ${evals}개 확인… 지금 최고 ${Math.round(cur.w / cur.n * 100)}%`);
+        const deep = Q >= 16;   // 꼼꼼히: 두 군데서 출발 + 좋아 보이면 판수 늘려 재확인 + 최종 후보 5개
+        const startFrom = seeds => { const t0 = fixed.slice(0, 6); for (const m of seeds) { if (t0.length >= 6) break; if (!pool.includes(m) || t0.includes(m)) continue; if (ok([...t0, m])) t0.push(m); } for (const x of scored) { if (t0.length >= 6) break; if (!pool.includes(x.m) || t0.includes(x.m)) continue; if (ok([...t0, x.m])) t0.push(x.m); } return t0; };
+        const climb = async start => {
+          let team = start;
+          let cur = await evalTeam(team, Q);
+          if (cur.sc < 0) return null;
+          // 3) 한 칸씩 바꿔보기
+          for (let pass = 0; pass < (isLeague(BOSS) ? 2 : deep ? 4 : 3); pass++) {
+            let improved = false;
+            for (let i = 0; i < team.length; i++) {
+              if (fixed.includes(team[i])) continue;
+              for (const c of pool) {
+                if (window.__pcStop) break;
+                if (team.includes(c)) continue;
+                const t2 = team.slice(); t2[i] = c;
+                if (!ok(t2)) continue;
+                const okC = okR(cur);
+                if (okC && costOf(t2, tier) >= costOf(team, tier)) continue;  // 이미 목표 넘었으면 더 싼 팀만 볼 가치가 있음
+                let r = await evalTeam(t2, Q, false, okC ? null : cur.sc);
+                if (!r.cut && better(r, cur)) {
+                  // 운으로 튄 건지 판수를 두 배로 늘려 두 팀 다시 비교 (꼼꼼히·보통)
+                  if (Q >= 10 && !okR(r)) { const r2 = await evalTeam(t2, Q * 2), c2 = await evalTeam(team, Q * 2); if (!better(r2, c2)) continue; r = { ...r }; }
+                  team = t2; cur = r; improved = true;
+                }
+                say(okR(cur) ? `🔍 조합 ${evals}개 확인… 목표 넘는 팀 중 최소 투자 찾는 중 (지금 ${Math.round(cur.w / cur.n * 100)}%)` : `🔍 조합 ${evals}개 확인… 지금 최고 ${Math.round(cur.w / cur.n * 100)}%`);
+              }
             }
+            if (!improved || window.__pcStop) break;
           }
-          if (!improved || window.__pcStop) break;
-        }
-        // 4) 상위 3개를 더 많이 돌려서 확정
-        const tops = [...cache.values()].filter(r => r.n === Q && !r.cut).sort(cmp);
-        const uniq = []; const seen = new Set();
-        for (const r of tops) { const k = key(r.team); if (seen.has(k)) continue; seen.add(k); uniq.push(r); if (uniq.length >= 3) break; }
+          return cur;
+        };
+        const c1 = await climb(startFrom([]));
+        if (!c1) return { err: '전투 시작 실패' };
+        if (deep && !window.__pcStop && supList.length) { say('🔍 상태이상 요원을 넣고 한 번 더 찾는 중…'); await climb(startFrom(supList.slice(0, 2))); }
+        // 4) 상위 후보를 더 많이 돌려서 확정 (짧은 판수에선 운으로 튄 팀이 섞이니, 2배 판수 결과가 있으면 그걸로 줄 세움)
+        const byKey = new Map();
+        for (const r of cache.values()) { if (r.cut) continue; const k = key(r.team); const o = byKey.get(k); if (!o || r.n > o.n) byKey.set(k, r); }
+        const tops = [...byKey.values()].sort(cmp);
+        const uniq = tops.slice(0, deep ? 5 : 3);
         const finals = [];
         for (const r of uniq) { if (window.__pcStop) { finals.push(r); continue; } say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); finals.push(await evalTeam(r.team, Math.max(30, Q * 4))); }
         // 최종 순서: 목표 넘은 팀(투자 적은 순) → 그다음은 승률 높은 순 (진행도는 동점일 때만)
