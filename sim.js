@@ -350,7 +350,8 @@
         for (const r of tops) { const k = key(r.team); if (seen.has(k)) continue; seen.add(k); uniq.push(r); if (uniq.length >= 3) break; }
         const finals = [];
         for (const r of uniq) { if (window.__pcStop) { finals.push(r); continue; } say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); finals.push(await evalTeam(r.team, Math.max(30, Q * 4))); }
-        finals.sort(cmp);
+        // 최종 순서: 목표 넘은 팀(투자 적은 순) → 그다음은 승률 높은 순 (진행도는 동점일 때만)
+        finals.sort((a, b) => { const A1 = okR(a), B1 = okR(b); if (A1 !== B1) return A1 ? -1 : 1; if (A1 && B1) return cmp(a, b); const d = b.w / b.n - a.w / a.n; return Math.abs(d) > 1e-9 ? d : b.sc - a.sc; });
         // (출전 순서는 게임이 알아서 정해서 결과에 영향 없음: 레이드는 6마리가 한꺼번에 나오고, 리그는 게임이 상대에 맞춰 내보냄)
         // 6) 최소 투자: 비싼 투자부터 하나씩 빼보고, 승률이 목표 이상이면 안 해도 되는 걸로
         const minInvOf = async res0 => {
