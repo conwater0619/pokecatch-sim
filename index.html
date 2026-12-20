@@ -454,9 +454,14 @@ function setup() {
         if (rankMode === 'tier' && !window.__pcStop) {
           for (const f of finals) { if (window.__pcStop) break; f.minInv = await minInvOf(f); }
           const mc = f => !f.minInv ? 1e12 : f.minInv.rate >= f.minInv.target - 0.07 ? f.minInv.cost : 1e9 + f.minInv.cost;
-          finals.sort((a, b) => (mc(a) - mc(b)) || (b.sc - a.sc));
+          const ok2 = f => !!f.minInv && f.minInv.rate >= f.minInv.target - 0.07;
+          finals.sort((a, b) => { const A1 = ok2(a), B1 = ok2(b); if (A1 !== B1) return A1 ? -1 : 1; if (A1 && B1) return (mc(a) - mc(b)) || (b.sc - a.sc); const d = b.w / b.n - a.w / a.n; return Math.abs(d) > 1e-9 ? d : b.sc - a.sc; });
         }
-        return { finals, evals };
+        // 그 밖에 짧게 확인한 조합 중 승률 높은 것 (최종 확인은 안 함)
+        const fk = new Set(finals.map(r => key(r.team)));
+        const extras = []; const seen2 = new Set();
+        for (const r of [...cache.values()].filter(r => !r.cut && r.n === Q).sort((a, b) => (b.w / b.n - a.w / a.n) || (b.sc - a.sc))) { const k2 = key(r.team); if (fk.has(k2) || seen2.has(k2)) continue; seen2.add(k2); extras.push(r); if (extras.length >= 5) break; }
+        return { finals, evals, extras };
       } finally {
         S.team = origTeam; st.zone = null; st.battle = null;
         pool.forEach(unprep);
@@ -500,6 +505,7 @@ function setup() {
       }).join('');
       window.__pcExcl = window.__pcExcl || new Set();
       const exLine = () => { const ids = [...window.__pcExcl]; return ids.length ? `<div style="font-size:12px;margin-top:4px">🚫 뺀 포켓몬: ${ids.map(u => { const o = JSON.parse(BASE.get(u) || '{}'); return `${nm(o.id)}${o.shiny ? '★' : ''}`; }).join(', ')} <button class="pcexclr" style="font-size:11px">다시 넣기</button></div>` : `<div style="font-size:11px;color:#888;margin-top:4px">이름 옆 ✕를 누르면 그 포켓몬을 빼고 다시 찾아 (다른 조합 보기)</div>`; };
+      if (res.extras && res.extras.length) out.insertAdjacentHTML('beforeend', `<div style="margin-top:6px;font-size:12px;color:#444"><b>그 밖에 짧게 돌려본 조합</b> <span style="color:#888">(각 ${res.extras[0].n}판이라 오차 큼 · 투자 가정 같음)</span>${res.extras.map(r => `<div>${Math.round(r.w / r.n * 100)}% · ${r.team.map(m => { const o = JSON.parse(BASE.get(m.uid)); return nm(o.id) + (o.shiny ? '★' : ''); }).join(' · ')}</div>`).join('')}</div>`);
       out.insertAdjacentHTML('beforeend', exLine());
       out.querySelectorAll('.pcex').forEach(x => x.onclick = () => { window.__pcExcl.add(x.dataset.u); q('#pcrec').click(); });
       const clr = out.querySelector('.pcexclr'); if (clr) clr.onclick = () => { window.__pcExcl.clear(); clr.parentElement.remove(); };
