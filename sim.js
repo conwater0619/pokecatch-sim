@@ -631,6 +631,44 @@
         const c = q('#ug4plclr'); if (c) c.onclick = () => { window.__ugPlanned = []; drawPlanned(); };
       };
       drawPlanned();
+      // ===== 🔮 탐사 중인 칸 결과 미리 보기 (보낼 때 결과가 이미 정해져 세이브에 들어 있음) =====
+      {
+        const box2 = document.createElement('div');
+        box2.style.cssText = 'margin:8px 0;padding:6px 8px;border:1px solid #c7d2fe;border-radius:8px;background:#eef2ff;font-size:13px';
+        box2.innerHTML = `<b>🔮 탐사 중인 칸 결과</b> <button id="ugpvbtn" style="font-size:11px">새로 읽기</button><div id="ugpv" style="margin-top:4px"></div><div style="font-size:11px;color:#666">게임은 탐사를 보낼 때 몇 층까지 가는지·뭘 줍는지 미리 정해서 세이브에 넣어 둬. 그걸 읽어서 보여주는 거라 실제 결과랑 같아 (게임에서 저장된 뒤 기준)</div>`;
+        const anc = q('#ug4slots').parentElement;
+        anc.parentElement.insertBefore(box2, anc);
+        const GN = ['일반', '고급', '레어', '전설', '슈프림'];
+        const nmU = u => { const o = typeof u === 'object' && u ? u : (S.mons.find(x => x.uid === u) || own.find(x => x.uid === u) || {}); return o.id ? nm(o.id) + (o.shiny ? '★' : '') : '?'; };
+        const drawPv = () => {
+          let sv = S; try { const raw = localStorage.getItem('gachamon-save-v1'); if (raw) { let j = JSON.parse(raw); if (j && !j.mons && A.SaveWire && A.SaveWire.unpack) j = A.SaveWire.unpack(j); if (j && j.under) sv = j; } } catch (e) {}
+          const sl = ((sv.under || {}).slots || []).map((x, k) => x && { ...x, bay: x.bay ?? k }).filter(Boolean);
+          const now = Date.now();
+          if (!sl.length) { q('#ugpv').innerHTML = '<span style="color:#666">지금 탐사 중인 칸이 없어</span>'; return; }
+          const KO = { 'rare-candy': '이상한사탕', 'exp-candy-big': '큰경험치사탕', 'exp-candy-xl': '경험치사탕XL', 'exp-candy-m': '경험치사탕M', 'exp-candy-s': '경험치사탕S', shards: '조각', fossil: '화석', plate: '플레이트' };
+          q('#ugpv').innerHTML = sl.sort((a, b) => a.bay - b.bay).map(x => {
+            const key = (x.theme && (x.theme.key || x.theme)) || x.key || '';
+            const team = (x.mons || x.team || []).map(nmU).join(' · ');
+            const r = x.res;
+            if (!r) return `<div style="margin:4px 0"><b>${x.bay + 1}번 ${TK[key] || key}</b> · ${team}<br><span style="color:#b45309">결과 정보가 세이브에 없어</span></div>`;
+            let cur = null; try { cur = U.progress(x, now); } catch (e) {}
+            const from = x.from || x.startFloor || 1;
+            const geo = [0, 0, 0, 0, 0], items = {}; let money = 0;
+            for (const fl of r.loot || []) for (const it of fl || []) {
+              if (it.k === 'money') money += it.n || 0;
+              else if (it.k === 'geode') { const t2 = +(it.t ?? it.tier ?? it.g ?? 0); geo[t2] = (geo[t2] || 0) + (it.n || 1); }
+              else { const id = it.id || it.k; items[id] = (items[id] || 0) + (it.n || 1); }
+            }
+            const done = x.end && x.end <= now;
+            const it2 = Object.entries(items).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${KO[k] || k} ${n}`).join(', ');
+            return `<div style="margin:6px 0;border-top:1px solid #dbe1fb;padding-top:4px"><b>${x.bay + 1}번 ${TK[key] || key}</b> <span style="color:#666">${from}층 시작 · ${team}</span><br>
+              🏁 최종 <b style="font-size:15px">${r.floors}층</b>${done ? ' <span style="color:#16a34a">(끝남)</span>' : x.end ? ` · ${hhmm(x.end)} 끝` : ''}${cur && !done && cur.floor != null ? ` · 지금 ${cur.floor}층` : ''}<br>
+              💰 ${Math.round(money).toLocaleString('ko-KR')}원 · 원석 ${geo.map((n, i) => n ? `${GN[i]} ${n}` : '').filter(Boolean).join(' / ') || '없음'}${it2 ? `<br>🎒 ${it2}` : ''}</div>`;
+          }).join('');
+        };
+        q('#ugpvbtn').onclick = drawPv;
+        try { drawPv(); } catch (e) { q('#ugpv').textContent = '❌ ' + String(e).slice(0, 80); }
+      }
       const lootSum = r => {
         let money = 0; const geo = [0, 0, 0, 0, 0];
         for (const fl of (r && r.loot) || []) for (const x of fl) { if (x.k === 'money') money += x.n || 0; else if (x.k === 'geode') { const t = +(x.t ?? x.tier ?? x.g ?? 0); geo[t] = (geo[t] || 0) + (x.n || 1); } }
