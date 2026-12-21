@@ -538,6 +538,12 @@
       ...slotTh.map((k, i) => [k, `${i + 1}번 칸 오늘 테마: ${TK[k] || k}`]),
       ...THEMES.map(t => [t.key, `${TK[t.key] || t.key} (${t.types.map(x => TY[x] || x).join('·')})`]),
     ];
+    window.__ugRefreshTh = () => {  // 세이브 다시 읽으면 '오늘 테마'도 새로
+      const sel = ROOT.querySelector('#ugth'); if (!sel) return;
+      const cur = sel.selectedIndex, st2 = []; for (let i = 0; i < 4; i++) { try { const t = U.theme(i); if (t) st2.push(t.key); } catch (e) {} }
+      const opts = [...st2.map((k, i) => [k, `${i + 1}번 칸 오늘 테마: ${TK[k] || k}`]), ...THEMES.map(t => [t.key, `${TK[t.key] || t.key} (${t.types.map(x => TY[x] || x).join('·')})`])];
+      sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join(''); sel.selectedIndex = Math.min(Math.max(0, cur), opts.length - 1);
+    };
     const wrap = document.createElement('div');
     wrap.id = 'secUG'; wrap.style.cssText = 'margin-top:12px;padding:8px;background:#effaf1;border-radius:8px';
     wrap.innerHTML = `<b>지하 탐사 시뮬</b>
@@ -2175,9 +2181,13 @@
   // ===== 세이브 자동 연동 (같은 브라우저의 게임 탭이 저장하면 다시 읽기) =====
   (() => {
     const q = s => ROOT.querySelector(s);
+    // 이 브라우저의 게임 세이브가 언제 저장됐는지 — 다른 기기(폰 등)에서 한 건 이 브라우저에서 게임을 열어야 들어옴
+    const ageTxt = j => { const t = +(j && j.updatedAt) || 0; if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); const d = new Date(t); const at = `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+      return m > 60 ? ` · <b style="color:#b45309">⚠ 게임 마지막 저장 ${at} (${m >= 1440 ? Math.floor(m / 1440) + '일' : Math.floor(m / 60) + '시간'} 전) — 폰 등 다른 기기에서 했으면 이 브라우저에서 게임을 한 번 열어야 최신으로 바뀌어</b>` : ` · 게임 저장 ${at}`; };
+    const ageTxt0 = () => { try { return ageTxt(JSON.parse(localStorage.getItem('gachamon-save-v1'))); } catch (e) { return ''; } };
     const bar = document.createElement('div');
     bar.id = 'pcsync'; bar.style.cssText = 'font-size:12px;margin:4px 0;padding:4px 6px;border-radius:6px;background:#f1f5f9';
-    bar.innerHTML = `<span id="pcsyncmsg">💾 세이브: 시뮬 켤 때 읽음</span> <button id="pcsyncbtn" style="font-size:11px">지금 다시 읽기</button> <label style="font-size:11px"><input type="checkbox" id="pcsyncauto" checked> 게임에서 저장되면 자동으로</label>`;
+    bar.innerHTML = `<span id="pcsyncmsg">💾 세이브: 시뮬 켤 때 읽음${ageTxt0()}</span> <button id="pcsyncbtn" style="font-size:11px">지금 다시 읽기</button> <label style="font-size:11px"><input type="checkbox" id="pcsyncauto" checked> 게임에서 저장되면 자동으로</label>`;
     const head = q('#pccopy'); (head ? head.parentElement : ROOT.firstElementChild).after(bar);
     const busy = () => [...ROOT.querySelectorAll('[id$="msg"],#pcprog')].some(e => /⏳|🔍|💰|📏|🔄|⬆|🔁|✔ 최종/.test(e.textContent || ''));
     const hhmm = () => { const d = new Date(); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`; };
@@ -2195,7 +2205,8 @@
       byLabel.clear(); for (const m of own) byLabel.set(label(m), m);
       const dl = document.getElementById('pcdl'); if (dl) dl.innerHTML = sorted.map(m => `<option value="${label(m)}">`).join('');
       for (const [inp, uid] of keep) { if (!uid) continue; const m = own.find(x => x.uid === uid); inp.value = m ? label(m) : ''; }
-      q('#pcsyncmsg').textContent = `💾 세이브: ${hhmm()}에 다시 읽음 (포켓몬 ${own.length}마리)`;
+      q('#pcsyncmsg').innerHTML = `💾 세이브: ${hhmm()}에 다시 읽음 (포켓몬 ${own.length}마리)` + ageTxt(j);
+      try { window.__ugRefreshTh && window.__ugRefreshTh(); } catch (e) {}
       return true;
     };
     q('#pcsyncbtn').onclick = () => { if (busy()) { q('#pcsyncmsg').textContent = '⚠ 계산 중엔 못 읽어. 끝나고 눌러줘'; return; } reload(); };
