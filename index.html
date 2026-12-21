@@ -1180,8 +1180,9 @@ function setup() {
       const box = (afterSel, id) => { const b = document.createElement('button'); b.id = id; b.textContent = '🔎 뭘 더 키우면?'; q(afterSel).after(' ', b); const o = document.createElement('div'); o.id = id + 'out'; b.parentElement.after(o); return { b, o }; };
       const render = (out, base, unit, res, fmt) => {
         res.sort((a, b) => b.v - a.v);
+        const allN = res.length; res = res.filter(x => x.v - base > 0.05);  // 오르는 것만
         out.innerHTML = `<div style="margin:6px 0;padding:6px 8px;border:1px solid #dfe3ee;border-radius:8px;font-size:13px"><b>뭘 더 키우면?</b> <span style="font-size:12px;color:#666">지금 ${fmt(base)}</span>
-          ${res.slice(0, 14).map(x => { const d = x.v - base; return `<div style="margin:4px 0">${x.swap ? '🔁' : '⬆'} ${x.label} → <b>${fmt(x.v)}</b> <span style="color:${d > 0.05 ? '#16a34a' : d < -0.05 ? '#dc2626' : '#666'}">(${d > 0 ? '+' : ''}${unit === '층' ? Math.round(d) : d.toFixed(1)}${unit})</span>${x.cost ? ` <span style="font-size:11px;color:#888">${x.cost}</span>` : ''}</div>`; }).join('')}
+          ${res.length ? '' : `<div style="margin:4px 0">😶 한 가지만 바꿔서 오르는 건 없어 (${allN}가지 확인)</div>`}${res.slice(0, 14).map(x => { const d = x.v - base; return `<div style="margin:4px 0">${x.swap ? '🔁' : '⬆'} ${x.label} → <b>${fmt(x.v)}</b> <span style="color:${d > 0.05 ? '#16a34a' : d < -0.05 ? '#dc2626' : '#666'}">(${d > 0 ? '+' : ''}${unit === '층' ? Math.round(d) : d.toFixed(1)}${unit})</span>${x.cost ? ` <span style="font-size:11px;color:#888">${x.cost}</span>` : ''}</div>`; }).join('')}
           <div style="font-size:11px;color:#666">⬆ = 지금 팀원 강화 · 🔁 = 팀원 교체 (들어오는 포켓몬은 Lv100·포켓블록까지 해줬다고 치고, 랭크는 지금 그대로) · 한 가지씩만 바꿨을 때 · 운 차이 있음</div></div>`;
       };
       const runInvest = async ({ ins, out, evalFn, sayEl, poolOf, unit, fmt, maxTeam }) => {
