@@ -1009,7 +1009,7 @@
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
           <select id="blb">${bosses.map(b => `<option value="${b}" ${+b === +tb.boss ? 'selected' : ''}>${nm(b)}${+b === +tb.boss ? ` (${tb.day} 보스)` : ''}</option>`).join('')}</select>
           <select id="blt">${Object.keys(FLV).map(k => `<option value="${k}" ${k === tb.taste ? 'selected' : ''}>${FLV[k]}</option>`).join('')}</select>
-          <select id="bld">${(() => { let dk = ''; try { dk = BB.dayKey(); } catch (e) {} return dk ? `<option value="today" ${tb.day === dk ? 'selected' : ''}>오늘 실제 결과 (${dk})</option>` : ''; })()}<option value="wd" ${(() => { try { return tb.day === BB.dayKey() ? '' : 'selected'; } catch (e) { return 'selected'; } })()}>평일</option><option value="we">주말</option></select>
+          <select id="bld">${(() => { let dk = ''; try { dk = BB.dayKey(); } catch (e) {} return dk ? `<option value="today" selected>오늘 실제 결과 (${dk})</option>` : ''; })()}<option value="wd">평일</option><option value="we">주말</option></select>
         </div>
         ${slotHtml('blm', 10)}
         <div style="margin:6px 0"><button id="blcur">지난번 블록보스 팀</button> <button id="blrun">시뮬 돌리기</button> <span id="blmsg" style="font-size:12px"></span></div>
