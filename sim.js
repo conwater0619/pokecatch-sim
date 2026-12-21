@@ -25,6 +25,8 @@
       const kosrc = kourl ? await (await fetch(kourl)).text() : '';
       // 저장·통신 차단
       const noop = () => {};
+      const realSet = Storage.prototype.setItem;
+      window.__pcSetOwn = (k, v) => { if (!/^pcsim-/.test(k)) return; try { realSet.call(localStorage, k, v); } catch (e) {} };  // 시뮬 자기 기록(pcsim-*)만 저장, 게임 세이브는 못 건드림
       Storage.prototype.setItem = noop; Storage.prototype.removeItem = noop; Storage.prototype.clear = noop;
       window.fetch = () => Promise.reject(new Error('blocked'));
       XMLHttpRequest.prototype.send = noop; XMLHttpRequest.prototype.open = noop;
@@ -516,6 +518,18 @@
     if (!U || !U.simulate) return;
     const THEMES = C.THEMES || [];
     const TK = { flooded: '침수', volcanic: '화산', crystal: '수정', dark: '어둠', ancient: '고대', galleries: '갱도' };
+    window.__ugRecs = () => { try { return JSON.parse(localStorage.getItem('pcsim-ugbest') || '{}') || {}; } catch (e) { return {}; } };
+    window.__ugNote = slots => {
+      const R = window.__ugRecs(); let ch = false;
+      for (const x of slots || []) {
+        const r = x && x.res; if (!r || !r.floors) continue;
+        const key = (x.theme && (x.theme.key || x.theme)) || x.key; if (!key) continue;
+        const uids = (x.team || (x.mons || []).map(m => m && m.uid)).filter(Boolean); if (!uids.length) continue;
+        const names = (x.mons || []).map(m => m && m.id ? nm(m.id) + (m.shiny ? '★' : '') + ' R' + (m.rank || 0) : '?');
+        if (!R[key] || r.floors > R[key].floors) { R[key] = { floors: r.floors, uids, names, from: x.from || 1, at: x.start || Date.now() }; ch = true; }
+      }
+      if (ch && window.__pcSetOwn) { window.__pcSetOwn('pcsim-ugbest', JSON.stringify(R)); if (window.__ugDrawRecs) window.__ugDrawRecs(); }
+    };
     const TY = { normal: '노말', fire: '불꽃', water: '물', grass: '풀', electric: '전기', ice: '얼음', fighting: '격투', poison: '독', ground: '땅', flying: '비행', psychic: '에스퍼', bug: '벌레', rock: '바위', ghost: '고스트', dragon: '드래곤', dark: '악', steel: '강철', fairy: '페어리' };
     const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
     let starts = [1]; try { starts = U.starts() || [1]; } catch (e) {}
@@ -619,6 +633,11 @@
       let team = fixed.slice(0, 3);
       for (const x of scored) { if (team.length >= 3) break; if (pool.includes(x.m) && !team.includes(x.m) && ok([...team, x.m])) team.push(x.m); }
       let cur = await ev(team, 2);
+      { // 🏆 기록 팀이 있으면 그것도 돌려보고 더 나으면 거기서 출발
+        const rec = window.__ugRecs()[key];
+        const rm = rec && !fixed.length ? rec.uids.map(u => own.find(x => x.uid === u)).filter(m => m && !skip[m.uid]) : [];
+        if (rm.length === 3 && ok(rm)) { rm.forEach(m => { if (!pool.includes(m)) pool.push(m); }); const rr = await ev(rm, 2); if (rr.avg > cur.avg) { team = rm; cur = rr; } }
+      }
       for (let pass = 0; pass < 2; pass++) {
         let imp = false;
         for (let i = 0; i < team.length; i++) {
@@ -714,6 +733,7 @@
           let sv = S; try { const raw = localStorage.getItem('gachamon-save-v1'); if (raw) { let j = JSON.parse(raw); if (j && !j.mons && A.SaveWire && A.SaveWire.unpack) j = A.SaveWire.unpack(j); if (j && j.under) sv = j; } } catch (e) {}
           const sl = ((sv.under || {}).slots || []).map((x, k) => x && { ...x, bay: x.bay ?? k }).filter(Boolean);
           const now = Date.now();
+          try { window.__ugNote(sl); } catch (e) {}
           if (!sl.length) { q('#ugpv').innerHTML = '<span style="color:#666">지금 탐사 중인 칸이 없어</span>'; return; }
           const KO = { 'rare-candy': '이상한사탕', 'exp-candy-big': '큰경험치사탕', 'exp-candy-xl': '경험치사탕XL', 'exp-candy-m': '경험치사탕M', 'exp-candy-s': '경험치사탕S', shards: '조각', fossil: '화석', plate: '플레이트' };
           q('#ugpv').innerHTML = sl.sort((a, b) => a.bay - b.bay).map(x => {
@@ -738,6 +758,23 @@
         };
         q('#ugpvbtn').onclick = drawPv;
         try { drawPv(); } catch (e) { q('#ugpv').textContent = '❌ ' + String(e).slice(0, 80); }
+      }
+      // ===== 🏆 테마별 최고 기록 팀 (실제로 보낸 탐사 결과에서 자동으로 모음) =====
+      {
+        const box3 = document.createElement('div');
+        box3.style.cssText = 'margin:8px 0;padding:6px 8px;border:1px solid #fde68a;border-radius:8px;background:#fffbeb;font-size:13px';
+        box3.innerHTML = `<b>🏆 테마별 최고 기록 팀</b> <span style="font-size:11px;color:#666">실제로 보낸 탐사(결과가 정해진 것)에서 자동으로 모아. 자동 추천·4칸 짜기는 이 팀을 출발점으로 넣어서 비교해</span><div id="ugrecs" style="margin-top:4px"></div>`;
+        const anc2 = q('#ugpv').parentElement; anc2.parentElement.insertBefore(box3, anc2.nextSibling);
+        window.__ugDrawRecs = () => {
+          const R = window.__ugRecs(); const ks = Object.keys(R).sort((a, b) => R[b].floors - R[a].floors);
+          q('#ugrecs').innerHTML = ks.length ? ks.map(k => { const r = R[k]; const d = new Date(r.at || 0); return `<div style="margin:3px 0"><b>${TK[k] || k} ${r.floors}층</b> <span style="color:#666;font-size:12px">(${r.from || 1}층 시작 · ${d.getMonth() + 1}/${d.getDate()})</span> ${r.names.join(' · ')} <button class="ugrecuse" data-k="${k}" style="font-size:11px">팀 넣기</button></div>`; }).join('') : '<span style="color:#666">아직 모은 기록이 없어. 탐사를 보내고 시뮬을 열어두면(또는 위 \'새로 읽기\') 자동으로 저장돼</span>';
+          ROOT.querySelectorAll('.ugrecuse').forEach(b => b.onclick = () => {
+            const r = window.__ugRecs()[b.dataset.k]; if (!r) return;
+            const ins = qa('.ugm'); r.uids.forEach((u, i) => { if (!ins[i]) return; const m = own.find(x => x.uid === u); const lab = m && [...byLabel.entries()].find(([l, mm]) => mm === m); ins[i].value = lab ? lab[0] : ''; });
+            const th = q('#ugth'); if (th) { const o = [...th.options].find(o2 => o2.value === b.dataset.k); if (o) th.value = o.value; }
+          });
+        };
+        window.__ugDrawRecs();
       }
       const lootSum = r => {
         let money = 0; const geo = [0, 0, 0, 0, 0];
@@ -800,6 +837,8 @@
             if (window.__pcStop) break;
             const pool = scoredBy[key].map(x => x.m).filter(m => !taken.has(m.uid)).slice(0, PN);
             let team = []; for (const m of pool) { if (team.length >= 3) break; if (ok([...team, m])) team.push(m); }
+            { const rec = window.__ugRecs()[key]; const rm = rec ? rec.uids.map(u => own.find(x => x.uid === u)).filter(m => m && !taken.has(m.uid) && !skip[m.uid]) : [];
+              if (rm.length === 3 && ok(rm)) { rm.forEach(m => { if (!pool.includes(m)) pool.push(m); }); const a0 = await runMany(team, key, 1, 2), a1 = await runMany(rm, key, 1, 2); if (a1.avg >= a0.avg) team = rm; } }
             const cache = new Map();
             const ev = async t => { const k = t.map(m => m.uid).sort().join(','); if (cache.has(k)) return cache.get(k); const r = await runMany(t, key, 1, 2); cache.set(k, r); evals++; return r; };
             let cur = await ev(team);
