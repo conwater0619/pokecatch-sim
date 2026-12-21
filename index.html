@@ -1144,13 +1144,13 @@ function setup() {
         const plan = (t, days) => { let s = 0, got = 0, rb = 0, mn = 99, mx = 0; for (const day of days) { let r; try { r = BB.plan(t.map(clone), { day, boss, taste }); } catch (e) { r = { step: 0, pct: 0, got: 0, rb: 0 }; } s += (r.step || 0) + Math.min(0.99, r.pct || 0); got += r.got || 0; rb += r.rb || 0; mn = Math.min(mn, r.step || 0); mx = Math.max(mx, r.step || 0); } const n = days.length; return { team: t.slice(), sc: s / n, got: got / n, rb: rb / n, min: mn, max: mx }; };
         const D3 = dates(we, 3), D10 = dates(we, 10);
         const sc = score(bestCopies(), [{ id: boss, level: 100, boss: true }]);
-        const pool = sc.slice(0, 24).map(x => x.m);
+        const pool = sc.slice(0, 40).map(x => x.m);  // 계산이 빨라서 넓게 (방어 역할 애들은 상성 점수가 낮게 나옴)
         let team = []; for (const x of sc) { if (team.length >= 10) break; if (!(isMega(x.m.id) && team.some(m => isMega(m.id))) && apartOk([...team, x.m])) team.push(x.m); }
-        const res = await climb(team, pool, 10, async t => plan(t, D3), (n, c) => say(`🔍 조합 ${n}개 확인… 지금 최고 ${c.sc.toFixed(1)}단계`), 2);
+        const res = await climb(team, pool, 10, async t => plan(t, D10), (n, c) => say(`🔍 조합 ${n}개 확인… 지금 최고 ${c.sc.toFixed(1)}단계`), 3);  // 3일로 비교하면 날 운으로 틀린 팀을 고름 → 10일
         // 순서(앞 3마리 보너스) 맞추기
         say('🔀 출전 순서 맞추는 중…');
-        let bt = res.team.slice(), br = plan(bt, D3);
-        for (let i = 0; i < bt.length; i++) for (let j = i + 1; j < bt.length; j++) { const t2 = bt.slice(); [t2[i], t2[j]] = [t2[j], t2[i]]; const r = plan(t2, D3); if (r.sc > br.sc + 1e-9) { bt = t2; br = r; } }
+        let bt = res.team.slice(), br = plan(bt, D10);
+        for (let i = 0; i < bt.length; i++) for (let j = i + 1; j < bt.length; j++) { const t2 = bt.slice(); [t2[i], t2[j]] = [t2[j], t2[i]]; const r = plan(t2, D10); if (r.sc > br.sc + 1e-9) { bt = t2; br = r; } }
         const tops = [...res.cache.values()].sort((a, b) => b.sc - a.sc);
         const cand = [bt, ...tops.map(r => r.team)];
         const uniq = [], seen = new Set();
