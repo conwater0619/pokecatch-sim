@@ -1009,11 +1009,11 @@
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
           <select id="blb">${bosses.map(b => `<option value="${b}" ${+b === +tb.boss ? 'selected' : ''}>${nm(b)}${+b === +tb.boss ? ` (${tb.day} 보스)` : ''}</option>`).join('')}</select>
           <select id="blt">${Object.keys(FLV).map(k => `<option value="${k}" ${k === tb.taste ? 'selected' : ''}>${FLV[k]}</option>`).join('')}</select>
-          <select id="bld"><option value="wd">평일</option><option value="we">주말</option></select>
+          <select id="bld">${(() => { let dk = ''; try { dk = BB.dayKey(); } catch (e) {} return dk ? `<option value="today" ${tb.day === dk ? 'selected' : ''}>오늘 실제 결과 (${dk})</option>` : ''; })()}<option value="wd" ${(() => { try { return tb.day === BB.dayKey() ? '' : 'selected'; } catch (e) { return 'selected'; } })()}>평일</option><option value="we">주말</option></select>
         </div>
         ${slotHtml('blm', 10)}
         <div style="margin:6px 0"><button id="blcur">지난번 블록보스 팀</button> <button id="blrun">시뮬 돌리기</button> <span id="blmsg" style="font-size:12px"></span></div>
-        <div style="font-size:11px;color:#666">지금 랭크·레벨·맛 그대로 · 순서대로 출전(앞 3마리 생존 보너스) · 날짜 10개로 평균</div><div id="blout"></div>`;
+        <div style="font-size:11px;color:#666">지금 랭크·레벨·맛 그대로 · 순서대로 출전(앞 3마리 생존 보너스) · 평일/주말은 날짜 10개 평균 · <b>오늘 실제 결과</b>는 게임이 오늘 날짜·팀(순서까지)으로 정하는 결과를 그대로 계산해서 실제와 똑같아 (오늘 몇 번째 도전인지까지 반영)</div><div id="blout"></div>`;
       host.appendChild(w);
       q('#blcur').onclick = () => fill('.blm', (S.eventTeams && S.eventTeams[BB.TEAM_KEY || 'bloc']) || (S.bloc && S.bloc.last && S.bloc.last.team) || []);
       const dates = we => { const out = []; const d = new Date(2027, 0, 4); while (out.length < 10) { const w2 = d.getDay(); if ((w2 === 0 || w2 === 6) === we) out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); d.setDate(d.getDate() + 1); } return out; };
@@ -1024,7 +1024,7 @@
         q('#blmsg').textContent = '⏳ 계산 중…';
         await new Promise(res => setTimeout(res, 0));
         const res = [];
-        for (const day of dates(we)) {
+        for (const day of (q('#bld').value === 'today' ? [BB.dayKey()] : dates(we))) {
           try { const r = BB.plan(mons.map(clone), { day, boss, taste }); res.push(r); } catch (e) { q('#blmsg').textContent = '❌ ' + String(e).slice(0, 60); return; }
         }
         const avg = f => res.reduce((a, r) => a + (+r[f] || 0), 0) / res.length;
@@ -1168,7 +1168,8 @@
         say('⏳ 후보 고르는 중…');
         await new Promise(r => setTimeout(r, 0));
         const plan = (t, days) => { let s = 0, got = 0, rb = 0, mn = 99, mx = 0; for (const day of days) { let r; try { r = BB.plan(t.map(clone), { day, boss, taste }); } catch (e) { r = { step: 0, pct: 0, got: 0, rb: 0 }; } s += (r.step || 0) + Math.min(0.99, r.pct || 0); got += r.got || 0; rb += r.rb || 0; mn = Math.min(mn, r.step || 0); mx = Math.max(mx, r.step || 0); } const n = days.length; return { team: t.slice(), sc: s / n, got: got / n, rb: rb / n, min: mn, max: mx }; };
-        const D3 = dates(we, 3), D10 = dates(we, 10);
+        const isToday = q('#bld').value === 'today';
+        const D3 = isToday ? [BB.dayKey()] : dates(we, 3), D10 = isToday ? [BB.dayKey()] : dates(we, 10);
         const sc = score(bestCopies(), [{ id: boss, level: 100, boss: true }]);
         const pool = sc.slice(0, 40).map(x => x.m);  // 계산이 빨라서 넓게 (방어 역할 애들은 상성 점수가 낮게 나옴)
         let team = []; for (const x of sc) { if (team.length >= 10) break; if (!(isMega(x.m.id) && team.some(m => isMega(m.id))) && apartOk([...team, x.m])) team.push(x.m); }
@@ -1298,7 +1299,7 @@
         b.onclick = async () => {
           if (busy3) return; busy3 = true;
           try {
-            const boss = +q('#blb').value, taste = q('#blt').value, D = days(q('#bld').value === 'we');
+            const boss = +q('#blb').value, taste = q('#blt').value, D = q('#bld').value === 'today' ? [BB.dayKey()] : days(q('#bld').value === 'we');
             await runInvest({
               ins: () => qa('.blm'), out: o, sayEl: q('#blmsg'), unit: '단계', maxTeam: 10, fmt: v => `${v.toFixed(1)}단계`,
               evalFn: async (t, mods) => { let s2 = 0; for (const day of D) { const ms = t.map(m => { const x = clone(m); const md = mods && mods.get(m.uid); if (md) { if (md.rank != null) x.rank = md.rank; if (md.level) x.level = md.level; if (md.taste) { const s = G.statsOf(x); x.taste = TASTE[s.atk >= s.spa ? 'phys' : 'spec']; } } return x; }); let r; try { r = BB.plan(ms, { day, boss, taste }); } catch (e) { r = { step: 0, pct: 0 }; } s2 += (r.step || 0) + Math.min(0.99, r.pct || 0); } await new Promise(r => setTimeout(r, 0)); return s2 / D.length; },
