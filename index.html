@@ -812,31 +812,70 @@ function setup() {
           const reps = repsOf(key);
           scoredBy[key] = cands.map(m => { let v = 0; for (const id of reps) { try { v += A.Adventure.counterValue(clone(m), { id, level: 100, boss: false }) || 0; } catch (e) {} } return { m, v }; }).sort((a, b) => b.v - a.v);
         }
-        // 쓸 만한 후보가 적은 테마부터 (센 포켓몬을 먼저 뺏기지 않게)
-        const order = TH.map(({ key, i }) => ({ key, i, scarce: scoredBy[key].filter(x => x.v >= scoredBy[key][0].v * 0.8).length })).sort((a, b) => a.scarce - b.scarce);
         const taken = new Set(), plans = [];
         const ok = t => t.filter(m => isMega(m.id)).length <= 1 && apartOk(t);
         let evals = 0;
         try {
           const built = [];
-          for (const { key, i } of order) {
+          const gvF = f => { const st0 = starts.filter(x => x <= recStart(f)).pop() || 1; const t = tabRow(st0, f); return (t ? t.geo.reduce((a, n, k) => a + n * GW[k], 0) : 0) + f / 1000; };
+          // 1) 칸마다 따로 (다른 칸은 신경 안 쓰고) 좋은 팀을 찾으면서, 돌려본 팀을 전부 모아 둠
+          const caches = {}, pools = {};
+          const evK = async (key, t) => { const c = caches[key]; const k = t.map(m => m.uid).sort().join(','); if (c.has(k)) return c.get(k); const r = await runMany(t, key, 1, 3); const v = { t: t.slice(), avg: r.avg }; c.set(k, v); evals++; return v; };
+          for (const { key, i } of TH) {
             if (window.__pcStop) break;
-            const pool = scoredBy[key].map(x => x.m).filter(m => !taken.has(m.uid)).slice(0, PN);
-            { let k = 0; for (const m of cands.filter(m => !taken.has(m.uid)).sort((a, b) => strong(b) - strong(a))) { if (k >= 4) break; if (!pool.includes(m)) { pool.push(m); k++; } } }  // 상성 점수 밖의 단단한 고랭크도 후보로
+            caches[key] = caches[key] || new Map();
+            const pool = scoredBy[key].map(x => x.m).slice(0, PN);
+            { let k = 0; for (const m of cands.slice().sort((a, b) => strong(b) - strong(a))) { if (k >= 4) break; if (!pool.includes(m)) { pool.push(m); k++; } } }  // 상성 점수 밖의 단단한 고랭크도 후보로
+            const rec = window.__ugRecs()[key]; const rm = rec ? rec.uids.map(u => own.find(x => x.uid === u)).filter(m => m && !skip[m.uid]) : [];
+            rm.forEach(m => { if (!pool.includes(m)) pool.push(m); });
+            pools[key] = pool;
             let team = []; for (const m of pool) { if (team.length >= 3) break; if (ok([...team, m])) team.push(m); }
-            const cache = new Map();
-            const ev = async t => { const k = t.map(m => m.uid).sort().join(','); if (cache.has(k)) return cache.get(k); const r = await runMany(t, key, 1, 3); cache.set(k, r); evals++; return r; };
-            let cur = await ev(team);
+            let cur = await evK(key, team);
+            if (rm.length === 3 && ok(rm)) { const r = await evK(key, rm); if (r.avg > cur.avg) { team = rm; cur = r; } }
             for (let pass = 0, imp = true; pass < 2 && imp; pass++) { imp = false;  // 바뀐 게 있으면 한 바퀴 더
-            for (let s = 0; s < team.length; s++) for (const c of pool) {
+              for (let s = 0; s < team.length; s++) for (const c of pool) {
+                if (window.__pcStop) break;
+                if (team.includes(c)) continue;
+                const t2 = team.slice(); t2[s] = c; if (!ok(t2)) continue;
+                const r = await evK(key, t2); if (r.avg > cur.avg) { team = t2; cur = r; imp = true; }
+                say(`🔍 ${i + 1}번 칸 ${TK[key] || key} · 조합 ${evals}개… 최고 ${Math.round(cur.avg)}층`);
+              } }
+          }
+          // 2) 칸마다 모은 팀 중에서 포켓몬이 안 겹치게 하나씩 골라, 원석 가치 합이 제일 큰 조합 (칸 순서 상관없이 전체로)
+          const lists = TH.map(({ key }) => [...(caches[key] || new Map()).values()].sort((a, b) => b.avg - a.avg).slice(0, 60));
+          let bestC = null;
+          if (lists.length && lists.every(l => l.length)) {
+            const ub = lists.map(l => gvF(l[0].avg));
+            const pick = [], used = new Set(); let steps = 0;
+            const dfs = (d, sum) => {
+              if (++steps > 300000) return;
+              if (d === lists.length) { if (!bestC || sum > bestC.sum) bestC = { sum, pick: pick.slice() }; return; }
+              let rest = 0; for (let k = d + 1; k < lists.length; k++) rest += ub[k];
+              for (const x of lists[d]) {
+                const g = gvF(x.avg);
+                if (bestC && sum + g + rest <= bestC.sum) break;
+                if (x.t.some(m => used.has(m.uid))) continue;
+                x.t.forEach(m => used.add(m.uid)); pick.push(x);
+                dfs(d + 1, sum + g);
+                pick.pop(); x.t.forEach(m => used.delete(m.uid));
+              }
+            };
+            dfs(0, 0);
+          }
+          if (bestC) TH.forEach(({ key, i }, d) => built.push({ key, i, team: bestC.pick[d].t.slice() }));
+          else { const used = new Set(); TH.forEach(({ key, i }, d) => { const x = (lists[d] || []).find(x => !x.t.some(m => used.has(m.uid))); if (x) { x.t.forEach(m => used.add(m.uid)); built.push({ key, i, team: x.t.slice() }); } }); }
+          // 3) 고른 조합에서 칸마다 남는 후보로 한 마리씩 바꿔 보며 다듬기 (다른 칸이랑 안 겹치게)
+          for (const b of built) {
+            if (window.__pcStop) break;
+            const others = new Set(built.filter(x => x !== b).flatMap(x => x.team.map(m => m.uid)));
+            let cur = await evK(b.key, b.team);
+            for (let s = 0; s < b.team.length; s++) for (const c of pools[b.key] || []) {
               if (window.__pcStop) break;
-              if (team.includes(c)) continue;
-              const t2 = team.slice(); t2[s] = c; if (!ok(t2)) continue;
-              const r = await ev(t2); if (r.avg > cur.avg) { team = t2; cur = r; imp = true; }
-              say(`🔍 ${i + 1}번 칸 ${TK[key] || key} · 조합 ${evals}개… 최고 ${Math.round(cur.avg)}층`);
-            } }
-            team.forEach(m => taken.add(m.uid));
-            built.push({ key, i, team });
+              if (b.team.includes(c) || others.has(c.uid)) continue;
+              const t2 = b.team.slice(); t2[s] = c; if (!ok(t2)) continue;
+              const r = await evK(b.key, t2); if (r.avg > cur.avg) { b.team = t2; cur = r; }
+              say(`🧩 ${b.i + 1}번 칸 ${TK[b.key] || b.key} 다듬는 중… (조합 ${evals}개)`);
+            }
           }
           // 팀을 다른 칸(테마)에 넣는 게 나은지: 팀×칸 전부 돌려보고 원석 가치 합이 제일 큰 배치로
           let finalPairs = built.map(b => ({ ...b, moved: false }));
