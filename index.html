@@ -856,6 +856,23 @@ function setup() {
               finalPairs = best.pm.map((t, s2) => ({ key: built[s2].key, i: built[s2].i, team: built[t].team, moved: t !== s2 }));
             }
           }
+          // 칸끼리 포켓몬 1:1 맞바꾸기 — 앞 칸이 센 애를 먼저 가져가서 다른 칸이 크게 손해 보는 경우를 잡음 (원석 가치 합 기준, 같은 주사위 묶음)
+          if (finalPairs.length > 1 && !window.__pcStop) {
+            const gv2 = f => { const st0 = starts.filter(x => x <= recStart(f)).pop() || 1; const t = tabRow(st0, f); return (t ? t.geo.reduce((a, n, k) => a + n * GW[k], 0) : 0) + f / 1000; };
+            const sc = new Map();
+            const evS = async (t, key) => { const k = key + '|' + t.map(m => m.uid).sort().join(','); if (!sc.has(k)) { sc.set(k, (await runMany(t, key, 1, 3)).avg); evals++; } return sc.get(k); };
+            const cur = []; for (const p of finalPairs) cur.push(await evS(p.team, p.key));
+            for (let pass = 0, imp = true; pass < 2 && imp && !window.__pcStop; pass++) { imp = false;
+              for (let a = 0; a < finalPairs.length; a++) for (let b = a + 1; b < finalPairs.length; b++) for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) {
+                if (window.__pcStop) break;
+                const P1 = finalPairs[a], P2 = finalPairs[b]; if (!P1.team[x] || !P2.team[y]) continue;
+                const ta = P1.team.slice(), tb = P2.team.slice(); [ta[x], tb[y]] = [tb[y], ta[x]];
+                if (!ok(ta) || !ok(tb)) continue;
+                say(`🔁 ${P1.i + 1}번↔${P2.i + 1}번 칸 포켓몬 맞바꿔 보는 중… (조합 ${evals}개)`);
+                const fa = await evS(ta, P1.key), fb = await evS(tb, P2.key);
+                if (gv2(fa) + gv2(fb) > gv2(cur[a]) + gv2(cur[b]) + 1e-9) { finalPairs[a] = { ...P1, team: ta }; finalPairs[b] = { ...P2, team: tb }; cur[a] = fa; cur[b] = fb; imp = true; }
+              } }
+          }
           for (const { key, i, team, moved } of finalPairs) {
             if (window.__pcStop) break;
             // 시작층별 보상 비교
