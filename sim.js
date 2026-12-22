@@ -572,11 +572,14 @@
       for (const uid of (window.__ugPlanned || [])) out[uid] = 1;
       return out;
     };
+    // 같은 주사위 묶음(시드)으로 모든 조합을 비교 — 운 차이가 빠지고 팀 실력 차이만 남음 (게임 simulate의 4번째 인자 = 주사위 키)
+    const UGSEED = i => 'pcsim|ug|' + i;
+    const strong = m => { const o = clone(m), d = G.DEX[o.id] || {}; return (o.rank || 0) * 1000 + Object.values(d.stats || {}).reduce((x, y) => x + y, 0) + o.level; };
     const runMany = async (mons, key, start, n) => {
       const th = U.themeOf(key), fl = [];
       for (let i = 0; i < n; i++) {
         if (window.__pcStop && fl.length) break;
-        let r = null; try { r = await U.simulate(mons.map(clone), th, start, null); } catch (e) {}
+        let r = null; try { r = await U.simulate(mons.map(clone), th, start, UGSEED(i)); } catch (e) {}
         fl.push(r && r.floors ? r.floors : 0);
         await new Promise(res => setTimeout(res, 0));
       }
@@ -632,17 +635,18 @@
       scored.sort((a, b) => b.v - a.v);
       const pool = [...fixed];
       for (const x of scored) { if (pool.length >= 12 + fixed.length) break; if (!pool.includes(x.m)) pool.push(x.m); }
+      { let k = 0; for (const x of scored.slice().sort((a, b) => strong(b.m) - strong(a.m))) { if (k >= 4) break; if (!pool.includes(x.m)) { pool.push(x.m); k++; } } }  // 상성 점수 밖의 단단한 고랭크도 후보로
       const ok = t => t.filter(m => isMega(m.id)).length <= 1 && apartOk(t);
       const cache = new Map(); let evals = 0;
       const key2 = t => t.map(m => m.uid).sort().join(',');
       const ev = async (t, n) => { const k = key2(t) + '|' + n; if (cache.has(k)) return cache.get(k); const r = await runMany(t, key, start, n); const res = { t: t.slice(), ...r, n }; cache.set(k, res); evals++; return res; };
       let team = fixed.slice(0, 3);
       for (const x of scored) { if (team.length >= 3) break; if (pool.includes(x.m) && !team.includes(x.m) && ok([...team, x.m])) team.push(x.m); }
-      let cur = await ev(team, 2);
+      let cur = await ev(team, 3);
       { // 🏆 기록 팀이 있으면 그것도 돌려보고 더 나으면 거기서 출발
         const rec = window.__ugRecs()[key];
         const rm = rec && !fixed.length ? rec.uids.map(u => own.find(x => x.uid === u)).filter(m => m && !skip[m.uid]) : [];
-        if (rm.length === 3 && ok(rm)) { rm.forEach(m => { if (!pool.includes(m)) pool.push(m); }); const rr = await ev(rm, 2); if (rr.avg > cur.avg) { team = rm; cur = rr; } }
+        if (rm.length === 3 && ok(rm)) { rm.forEach(m => { if (!pool.includes(m)) pool.push(m); }); const rr = await ev(rm, 3); if (rr.avg > cur.avg) { team = rm; cur = rr; } }
       }
       for (let pass = 0; pass < 2; pass++) {
         let imp = false;
@@ -652,18 +656,18 @@
             if (window.__pcStop) break;
             if (team.includes(c)) continue;
             const t2 = team.slice(); t2[i] = c; if (!ok(t2)) continue;
-            const r = await ev(t2, 2);
+            const r = await ev(t2, 3);
             if (r.avg > cur.avg) { team = t2; cur = r; imp = true; }
             say(`🔍 조합 ${evals}개 확인… 지금 최고 평균 ${Math.round(cur.avg)}층`);
           }
         }
         if (!imp || window.__pcStop) break;
       }
-      const tops = [...cache.values()].filter(r => r.n === 2).sort((a, b) => b.avg - a.avg);
+      const tops = [...cache.values()].filter(r => r.n === 3).sort((a, b) => b.avg - a.avg);
       const uniq = [], seen = new Set();
       for (const r of tops) { const k = key2(r.t); if (seen.has(k)) continue; seen.add(k); uniq.push(r); if (uniq.length >= 3) break; }
       const finals = [];
-      for (const r of uniq) { if (window.__pcStop) { finals.push(r); continue; } say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); finals.push(await ev(r.t, 5)); }
+      for (const r of uniq) { if (window.__pcStop) { finals.push(r); continue; } say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); finals.push(await ev(r.t, 8)); }
       finals.sort((a, b) => b.avg - a.avg);
       const out = q('#ugout');
       finals.slice().reverse().forEach((r, ri) => {
@@ -791,7 +795,7 @@
         const th = U.themeOf(key), out = [];
         for (let i = 0; i < n; i++) {
           if (window.__pcStop && out.length) break;
-          let r = null; try { r = await U.simulate(mons.map(clone), th, start, null); } catch (e) {}
+          let r = null; try { r = await U.simulate(mons.map(clone), th, start, UGSEED(i)); } catch (e) {}
           out.push({ floors: (r && r.floors) || 0, ...lootSum(r) });
           await new Promise(res => setTimeout(res, 0));
         }
@@ -842,19 +846,21 @@
           for (const { key, i } of order) {
             if (window.__pcStop) break;
             const pool = scoredBy[key].map(x => x.m).filter(m => !taken.has(m.uid)).slice(0, PN);
+            { let k = 0; for (const m of cands.filter(m => !taken.has(m.uid)).sort((a, b) => strong(b) - strong(a))) { if (k >= 4) break; if (!pool.includes(m)) { pool.push(m); k++; } } }  // 상성 점수 밖의 단단한 고랭크도 후보로
             let team = []; for (const m of pool) { if (team.length >= 3) break; if (ok([...team, m])) team.push(m); }
             { const rec = window.__ugRecs()[key]; const rm = rec ? rec.uids.map(u => own.find(x => x.uid === u)).filter(m => m && !taken.has(m.uid) && !skip[m.uid]) : [];
-              if (rm.length === 3 && ok(rm)) { rm.forEach(m => { if (!pool.includes(m)) pool.push(m); }); const a0 = await runMany(team, key, 1, 2), a1 = await runMany(rm, key, 1, 2); if (a1.avg >= a0.avg) team = rm; } }
+              if (rm.length === 3 && ok(rm)) { rm.forEach(m => { if (!pool.includes(m)) pool.push(m); }); const a0 = await runMany(team, key, 1, 3), a1 = await runMany(rm, key, 1, 3); if (a1.avg >= a0.avg) team = rm; } }
             const cache = new Map();
-            const ev = async t => { const k = t.map(m => m.uid).sort().join(','); if (cache.has(k)) return cache.get(k); const r = await runMany(t, key, 1, 2); cache.set(k, r); evals++; return r; };
+            const ev = async t => { const k = t.map(m => m.uid).sort().join(','); if (cache.has(k)) return cache.get(k); const r = await runMany(t, key, 1, 3); cache.set(k, r); evals++; return r; };
             let cur = await ev(team);
+            for (let pass = 0, imp = true; pass < 2 && imp; pass++) { imp = false;  // 바뀐 게 있으면 한 바퀴 더
             for (let s = 0; s < team.length; s++) for (const c of pool) {
               if (window.__pcStop) break;
               if (team.includes(c)) continue;
               const t2 = team.slice(); t2[s] = c; if (!ok(t2)) continue;
-              const r = await ev(t2); if (r.avg > cur.avg) { team = t2; cur = r; }
+              const r = await ev(t2); if (r.avg > cur.avg) { team = t2; cur = r; imp = true; }
               say(`🔍 ${i + 1}번 칸 ${TK[key] || key} · 조합 ${evals}개… 최고 ${Math.round(cur.avg)}층`);
-            }
+            } }
             team.forEach(m => taken.add(m.uid));
             built.push({ key, i, team });
           }
@@ -882,8 +888,8 @@
             const per = [];
             const NR = +((q('#ug4n') || {}).value || 0);
             if (!NR) {
-              say(`📏 ${i + 1}번 칸 ${TK[key] || key} · 도달층 확인 (5번)…`);
-              const reach = await runMany(team, key, 1, 5);
+              say(`📏 ${i + 1}번 칸 ${TK[key] || key} · 도달층 확인 (8번)…`);
+              const reach = await runMany(team, key, 1, 8);
               for (const st0 of starts) { if (st0 >= reach.avg - 10) continue; const t = tabRow(st0, reach.avg); if (t) per.push({ start: st0, floors: reach.avg, money: t.money, geo: t.geo, gv: t.geo.reduce((a, n, k) => a + n * GW[k], 0), table: true }); }
               const want = starts.filter(x => x <= recStart(reach.avg)).pop() || 1;
               const bestG = per.find(x => x.start === want) || per[0];
