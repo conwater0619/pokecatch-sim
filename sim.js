@@ -34,6 +34,7 @@
       navigator.sendBeacon = () => true;
       window.BroadcastChannel = class { postMessage(){} close(){} addEventListener(){} set onmessage(v){} };
       try { indexedDB.open = () => { throw new Error('blocked'); }; } catch (e) {}
+      window.__pcOpenGame = window.open.bind(window);  // 폰 데이터 불러오기 버튼 전용 (게임 메인 화면만 엶)
       window.open = () => null;
       window.LANG_PICK = { pref: 'ko', lang: kosrc ? 'ko' : 'fr', LANGS: ['fr', 'ko'] };
       if (kosrc) { try { (0, eval)(kosrc); } catch (e) {} }
@@ -88,6 +89,7 @@
   // 같은 포켓몬의 다른 폼(쉐이미·스카이폼, 큐레무 3종, 로토무 폼들 등)도 한 팀에 하나만 — 게임 규칙(FORMS.single)
   const formKey = id => { if ((G.DEX[id] || {}).mega) return 'mega'; let k = null; try { k = A.FORMS && A.FORMS.single ? A.FORMS.single(id) : null; } catch (e) {} return k != null ? 'f:' + k : 'sp:' + id; };
   const apartOk = team => {
+    if (team.filter(m => /^pcguest-/.test(m.uid)).length > 1) return false;  // 빌린 포켓몬은 팀당 1마리
     const ids = team.map(m => m.id);
     if (APART.some(([a, bs]) => ids.includes(a) && bs.some(b => ids.includes(b)))) return false;
     const seen = new Set(); for (const id of ids) { const k = formKey(id); if (k === 'mega') continue; if (seen.has(k)) return false; seen.add(k); }
@@ -96,9 +98,13 @@
   const own = G.ownedMons().filter(m => G.DEX[m.id]);
   const nm = id => G.DEX[id]?.name || ('#' + id);
   const inBox = m => S.mons.some(x => x.uid === m.uid);
-  const label = m => { const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m)); return `${nm(o.id)}${o.shiny ? '★' : ''} L${o.level} R${o.rank || 0}${o.taste ? ' 맛' : ''}${inBox(m) ? '' : ' (박스밖)'} ·${o.uid.slice(-4)}`; };
+  const label = m => { const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m)); return `${nm(o.id)}${o.shiny ? '★' : ''} L${o.level} R${o.rank || 0}${o.taste ? ' 맛' : ''}${/^pcguest-/.test(o.uid) ? ' 🤝빌림' : inBox(m) ? '' : ' (박스밖)'} ·${o.uid.slice(-4)}`; };
   const byLabel = new Map(own.map(m => [label(m), m]));
   const sorted = [...own].sort((a, b) => (b.rank || 0) - (a.rank || 0) || (b.shiny ? 1 : 0) - (a.shiny ? 1 : 0) || b.level - a.level);
+  // 친구한테 빌렸다고 치는 가상 포켓몬 (팀당 1마리)
+  const GUESTS = [];
+  const isGuest = m => /^pcguest-/.test(m.uid);
+  const guestSync = () => { for (const g of GUESTS) { BASE.set(g.uid, JSON.stringify(g)); byLabel.set(label(g), g); } const dl = document.getElementById('pcdl'); if (dl) dl.innerHTML = [...GUESTS, ...sorted].map(m => `<option value="${label(m)}">`).join(''); };
   const pick = (id, sh) => { const c = own.filter(m => m.id === id); const m = c.find(x => !!x.shiny === sh) || c[0]; return m ? label(m) : ''; };
   const PRESETS = {
     '니드킹팀': [[376, true], [530, false], [34, true], [598, true], [208, false], [462, true]],
@@ -222,7 +228,7 @@
     const best = new Map();  // 종마다 제일 좋은 개체 1마리 (세이브 다시 읽으면 포켓몬 객체가 바뀌니 매번 새로 만듦)
     const rebuildBest = () => {
       best.clear();
-      for (const m of own) {
+      for (const m of [...own, ...GUESTS]) {
         const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m));
         const k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level;
         const cur = best.get(o.id);
@@ -285,6 +291,7 @@
       const pool = [];
       const addP = m => { if (m && !pool.includes(m)) pool.push(m); };
       fixed.forEach(addP);
+      scored.filter(x => isGuest(x.m)).forEach(x => addP(x.m));  // 빌린 포켓몬은 꼭 후보로
       scored.filter(x => tips.has(x.m.id)).forEach(x => addP(x.m));
       let supList = [];
       // 상태이상 요원: 상성 점수엔 안 잡히지만 실전에서 도움 되는 애들 (독·화상·마비·수면 50%↑ 기술, 그 보스한테 걸리는 것만)
@@ -512,6 +519,30 @@
   recUI();
   if (MOBILE) { try { $('.pcn').value = '30'; ROOT.querySelector('#pcrq').value = '6'; } catch (e) {} }
   const DLID = 'pcdl';
+  // ===== 🤝 친구한테 빌린 포켓몬 가정 (v0.6.30) — 팀당 1마리, 전설 불가. 실제 친구 목록은 로그인 정보가 필요해서 안 읽음 =====
+  (() => {
+    const rowsG = [...ROOT.querySelectorAll('.pcm')]; const last = rowsG[rowsG.length - 1]; if (!last) return;
+    const isLegG = id => { const d = G.DEX[id] || {}; return !!(d.legendary || d.mythical) || G.tierIndex(id) >= 3; };
+    const byName = new Map(); for (const [id, d] of Object.entries(G.DEX)) if (d && d.name && d.stats && !isLegG(+id) && !byName.has(d.name)) byName.set(d.name, +id);
+    const w = document.createElement('div'); w.id = 'pcguest';
+    w.style.cssText = 'margin:6px 0;padding:6px 8px;background:#fdf4ff;border:1px solid #f0abfc;border-radius:8px;font-size:12px';
+    w.innerHTML = `<b>🤝 친구한테 빌린 포켓몬</b> <span style="color:#666">추가하면 팀 칸 목록·자동 추천·지하 추천에 같이 나와 (팀당 1마리, 전설은 못 빌려)</span>
+      <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;align-items:center"><input id="pggname" list="pggdl" placeholder="이름 (예: 로파파)" style="flex:1 1 130px;min-width:0;font-size:13px"><label><input type="checkbox" id="pggsh" checked>이로치</label>
+      <select id="pggr" style="font-size:12px">${[5, 4, 3, 2, 1, 0].map(r => `<option value="${r}">R${r}</option>`).join('')}</select>
+      <select id="pggt" style="font-size:12px"><option value="auto">블록 +20% (자동)</option><option value="phys">물리 +20%</option><option value="spec">특수 +20%</option><option value="none">블록 없음</option></select>
+      <button id="pggadd">추가</button></div><datalist id="pggdl">${[...byName.keys()].map(n => `<option value="${n}">`).join('')}</datalist><div id="pgglist" style="margin-top:3px"></div>`;
+    last.parentElement.after(w);
+    const q = s => w.querySelector(s); let seq = 0;
+    const draw = m => { q('#pgglist').innerHTML = (m ? `<span style="color:#b45309">${m}</span> ` : '') + GUESTS.map(g => `<span style="white-space:nowrap;margin-right:8px">${label(g)} <span data-u="${g.uid}" class="pggx" style="cursor:pointer;color:#c00">✕</span></span>`).join('');
+      w.querySelectorAll('.pggx').forEach(x => x.onclick = () => { const i = GUESTS.findIndex(g => g.uid === x.dataset.u); if (i < 0) return; const g = GUESTS[i], lb = label(g); GUESTS.splice(i, 1); byLabel.delete(lb); BASE.delete(g.uid); ROOT.querySelectorAll('input[list]').forEach(inp => { if (inp.value.trim() === lb) inp.value = ''; }); guestSync(); draw(); }); };
+    q('#pggadd').onclick = () => {
+      const id = byName.get(q('#pggname').value.trim()); if (!id) { draw('❌ 목록에서 이름을 골라줘 (전설은 못 빌려)'); return; }
+      const g = { uid: 'pcguest-' + (++seq) + '-g' + String(seq).padStart(3, '0'), id, level: 100, xp: 0, shiny: q('#pggsh').checked, rank: +q('#pggr').value, reg: 'kanto', caughtAt: 1 };
+      const same = own.find(m => m.id === id); if (same && same.reg) g.reg = same.reg;
+      const t = q('#pggt').value; if (t !== 'none') { let k = t; if (t === 'auto') { const s = G.statsOf(g); k = s.atk >= s.spa ? 'phys' : 'spec'; } g.taste = JSON.parse(JSON.stringify(TASTE[k])); }
+      GUESTS.push(g); guestSync(); q('#pggname').value = ''; draw();
+    };
+  })();
   // ===== 지하 탐사 =====
   (() => {
     const U = A.Underground, C = A.CONFIG.UNDERGROUND || {};
@@ -622,7 +653,7 @@
         reps.push(...c.map(d => d.id));
       }
       const best = new Map();
-      for (const m of own) {
+      for (const m of [...own, ...GUESTS]) {
         if (skip[m.uid]) continue;
         const o = clone(m), k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level;
         const cur = best.get(o.id); if (!cur || k > cur.k) best.set(o.id, { m, k });
@@ -633,7 +664,7 @@
         scored.push({ m, v });
       }
       scored.sort((a, b) => b.v - a.v);
-      const pool = [...fixed];
+      const pool = [...fixed]; GUESTS.forEach(g => { if (!pool.includes(g)) pool.push(g); });
       for (const x of scored) { if (pool.length >= 12 + fixed.length) break; if (!pool.includes(x.m)) pool.push(x.m); }
       { let k = 0; for (const x of scored.slice().sort((a, b) => strong(b.m) - strong(a.m))) { if (k >= 4) break; if (!pool.includes(x.m)) { pool.push(x.m); k++; } } }  // 상성 점수 밖의 단단한 고랭크도 후보로
       const ok = t => t.filter(m => isMega(m.id)).length <= 1 && apartOk(t);
@@ -824,7 +855,7 @@
         if (window.__ugPlannedDay !== dk) { window.__ugPlanned = []; window.__ugPlannedDay = dk; }
         const skip = q('#ugskip').checked ? usedToday() : {};
         const best = new Map();
-        for (const m of own) { if (skip[m.uid]) continue; const o = clone(m), k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level; const c = best.get(o.id); if (!c || k > c.k) best.set(o.id, { m, k }); }
+        for (const m of [...own, ...GUESTS]) { if (skip[m.uid]) continue; const o = clone(m), k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level; const c = best.get(o.id); if (!c || k > c.k) best.set(o.id, { m, k }); }
         // 칸마다 팀이 따로라서, 같은 종을 R3 이상으로 2마리 키웠으면(일반·이로치) 둘 다 다른 칸에 쓸 수 있게 둘째도 후보로
         { const firsts = new Set([...best.values()].map(x => x.m)), sec = new Map();
           for (const m of own) { if (skip[m.uid] || firsts.has(m)) continue; const o = clone(m); if ((o.rank || 0) < 3) continue; const k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level, c = sec.get(o.id); if (!c || k > c.k) sec.set(o.id, { m, k }); }
@@ -851,6 +882,7 @@
             if (window.__pcStop) break;
             caches[key] = caches[key] || new Map();
             const pool = scoredBy[key].map(x => x.m).slice(0, PN);
+            GUESTS.forEach(g => { if (!pool.includes(g)) pool.push(g); });
             { let k = 0; for (const m of cands.slice().sort((a, b) => strong(b) - strong(a))) { if (k >= 4) break; if (!pool.includes(m)) { pool.push(m); k++; } } }  // 상성 점수 밖의 단단한 고랭크도 후보로
             const rec = window.__ugRecs()[key]; const rm = rec ? rec.uids.map(u => own.find(x => x.uid === u)).filter(m => m && !skip[m.uid]) : [];
             rm.forEach(m => { if (!pool.includes(m)) pool.push(m); });
@@ -2267,9 +2299,9 @@
       sorted.length = 0; sorted.push(...[...own].sort((a, b) => (b.rank || 0) - (a.rank || 0) || (b.shiny ? 1 : 0) - (a.shiny ? 1 : 0) || b.level - a.level));
       // 칸에 들어 있던 포켓몬은 uid로 다시 맞춤
       const keep = [...ROOT.querySelectorAll('input[list]')].map(inp => { const m = byLabel.get(inp.value.trim()); return [inp, m && m.uid]; });
-      byLabel.clear(); for (const m of own) byLabel.set(label(m), m);
-      const dl = document.getElementById('pcdl'); if (dl) dl.innerHTML = sorted.map(m => `<option value="${label(m)}">`).join('');
-      for (const [inp, uid] of keep) { if (!uid) continue; const m = own.find(x => x.uid === uid); inp.value = m ? label(m) : ''; }
+      byLabel.clear(); for (const m of own) byLabel.set(label(m), m); guestSync();
+      guestSync();
+      for (const [inp, uid] of keep) { if (!uid) continue; const m = own.find(x => x.uid === uid) || GUESTS.find(x => x.uid === uid); inp.value = m ? label(m) : ''; }
       q('#pcsyncmsg').innerHTML = `💾 세이브: ${hhmm()}에 다시 읽음 (포켓몬 ${own.length}마리)` + ageTxt(j);
       try { window.__ugRefreshTh && window.__ugRefreshTh(); } catch (e) {}
       return true;
@@ -2279,7 +2311,7 @@
     let gameWin = null, gameWatch = null;
     q('#pcsyncgame').onclick = () => {
       const before = localStorage.getItem('gachamon-save-v1');
-      gameWin = window.open(location.origin + '/', 'pcsim-game');
+      gameWin = window.__pcOpenGame ? window.__pcOpenGame(location.origin + '/', 'pcsim-game') : null;
       if (!gameWin) { q('#pcsyncmsg').textContent = '❌ 새 탭이 막혔어. 팝업 허용하거나 게임을 직접 열어줘'; return; }
       q('#pcsyncmsg').innerHTML = '🎮 게임 탭을 열었어 — <b>"게임 2개를 찾았어" 창이 뜨면 "다른 기기 또는 브라우저" 쪽(최근 것)을 남기고</b>, 게임이 뜨면 그 탭을 닫아줘. 닫으면 여기서 자동으로 다시 읽어';
       clearInterval(gameWatch);
@@ -2431,6 +2463,7 @@
     const BOSS = parseBoss($('.pcboss').value), tier = +$('.pctier').value, N = +$('.pcn').value, lv = $('.pclv').checked;
     const rows = $$('.pcm').map((inp, i) => ({ si: i, m: byLabel.get(inp.value.trim()), raw: inp.value.trim(), r: $$('.pcr')[i].value, t: $$('.pct')[i].value })).filter(x => x.raw);
     const bad = rows.filter(x => !x.m);
+    if (rows.filter(x => x.m && isGuest(x.m)).length > 1) { $('#pcprog').textContent = '❌ 빌린 포켓몬은 팀당 1마리만 돼'; return; }
     if (!rows.length || bad.length) { $('#pcprog').textContent = '❌ 목록에서 골라줘: ' + (bad.map(x => x.raw).join(', ') || '팀이 비었어'); return; }
     busy = true;
     if (!isLeague(BOSS)) { try { history.replaceState(null, '', location.pathname + '?megaraid=' + BOSS); } catch (e) {} }
