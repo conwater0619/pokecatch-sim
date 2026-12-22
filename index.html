@@ -587,7 +587,7 @@ function setup() {
     wrap.innerHTML = `<b>지하 탐사 시뮬</b>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
         <select id="ugth">${thOpts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
-        <select id="ugst">${starts.map(s => `<option value="${s}">${s}층 시작</option>`).join('')}</select>
+        <select id="ugst">${starts.map(s => `<option value="${s}"${s === 100 ? ' selected' : ''}>${s}층 시작</option>`).join('')}</select>
         <select id="ugn"><option value="3">3번</option><option value="5" selected>5번</option><option value="10">10번</option></select>
       </div>
       ${[0, 1, 2].map(i => `<div style="display:flex;gap:4px;margin:4px 0"><input class="ugm" list="${DLID}" placeholder="${i + 1}번" style="flex:1;font-size:14px;min-width:0"><label title="추천할 때 고정" style="font-size:12px"><input type="checkbox" class="ugpin">📌</label></div>`).join('')}
@@ -820,7 +820,9 @@ function setup() {
           const gvF = f => { const st0 = starts.filter(x => x <= recStart(f)).pop() || 1; const t = tabRow(st0, f); return (t ? t.geo.reduce((a, n, k) => a + n * GW[k], 0) : 0) + f / 1000; };
           // 1) 칸마다 따로 (다른 칸은 신경 안 쓰고) 좋은 팀을 찾으면서, 돌려본 팀을 전부 모아 둠
           const caches = {}, pools = {};
-          const evK = async (key, t) => { const c = caches[key]; const k = t.map(m => m.uid).sort().join(','); if (c.has(k)) return c.get(k); const r = await runMany(t, key, 1, 3); const v = { t: t.slice(), avg: r.avg }; c.set(k, v); evals++; return v; };
+          // 실제로 보낼 시작층으로 계산 (보통 100층 시작 · 그 팀이 200층도 못 가면 1층)
+          const stK = {}; const ST = key => stK[key] || 100;
+          const evK = async (key, t) => { const c = caches[key]; const k = t.map(m => m.uid).sort().join(','); if (c.has(k)) return c.get(k); const r = await runMany(t, key, ST(key), 3); const v = { t: t.slice(), avg: r.avg }; c.set(k, v); evals++; return v; };
           for (const { key, i } of TH) {
             if (window.__pcStop) break;
             caches[key] = caches[key] || new Map();
@@ -831,6 +833,7 @@ function setup() {
             pools[key] = pool;
             let team = []; for (const m of pool) { if (team.length >= 3) break; if (ok([...team, m])) team.push(m); }
             let cur = await evK(key, team);
+            if (cur.avg < 200) { stK[key] = 1; caches[key] = new Map(); cur = await evK(key, team); }
             if (rm.length === 3 && ok(rm)) { const r = await evK(key, rm); if (r.avg > cur.avg) { team = rm; cur = r; } }
             for (let pass = 0, imp = true; pass < 2 && imp; pass++) { imp = false;  // 바뀐 게 있으면 한 바퀴 더
               for (let s = 0; s < team.length; s++) for (const c of pool) {
@@ -884,9 +887,9 @@ function setup() {
             const val = built.map(() => []), reachM = built.map(() => []);
             for (let t = 0; t < built.length; t++) for (let s2 = 0; s2 < built.length; s2++) {
               if (window.__pcStop) break;
-              if (t === s2) { const r = await runMany(built[t].team, built[s2].key, 1, 3); reachM[t][s2] = r.avg; val[t][s2] = gvAt(r.avg); continue; }
+              if (t === s2) { const r = await runMany(built[t].team, built[s2].key, ST(built[s2].key), 3); reachM[t][s2] = r.avg; val[t][s2] = gvAt(r.avg); continue; }
               say(`🔄 팀 ${t + 1}을 ${built[s2].i + 1}번 칸(${TK[built[s2].key] || built[s2].key})에 넣어보는 중…`);
-              const r = await runMany(built[t].team, built[s2].key, 1, 3); reachM[t][s2] = r.avg; val[t][s2] = gvAt(r.avg);
+              const r = await runMany(built[t].team, built[s2].key, ST(built[s2].key), 3); reachM[t][s2] = r.avg; val[t][s2] = gvAt(r.avg);
             }
             if (!window.__pcStop) {
               const perms = a => a.length <= 1 ? [a] : a.flatMap((x, k) => perms([...a.slice(0, k), ...a.slice(k + 1)]).map(r => [x, ...r]));
@@ -899,7 +902,7 @@ function setup() {
           if (finalPairs.length > 1 && !window.__pcStop) {
             const gv2 = f => { const st0 = starts.filter(x => x <= recStart(f)).pop() || 1; const t = tabRow(st0, f); return (t ? t.geo.reduce((a, n, k) => a + n * GW[k], 0) : 0) + f / 1000; };
             const sc = new Map();
-            const evS = async (t, key) => { const k = key + '|' + t.map(m => m.uid).sort().join(','); if (!sc.has(k)) { sc.set(k, (await runMany(t, key, 1, 3)).avg); evals++; } return sc.get(k); };
+            const evS = async (t, key) => { const k = key + '|' + t.map(m => m.uid).sort().join(','); if (!sc.has(k)) { sc.set(k, (await runMany(t, key, ST(key), 3)).avg); evals++; } return sc.get(k); };
             const cur = []; for (const p of finalPairs) cur.push(await evS(p.team, p.key));
             for (let pass = 0, imp = true; pass < 2 && imp && !window.__pcStop; pass++) { imp = false;
               for (let a = 0; a < finalPairs.length; a++) for (let b = a + 1; b < finalPairs.length; b++) for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) {
@@ -919,7 +922,7 @@ function setup() {
             const NR = +((q('#ug4n') || {}).value || 0);
             if (!NR) {
               say(`📏 ${i + 1}번 칸 ${TK[key] || key} · 도달층 확인 (8번)…`);
-              const reach = await runMany(team, key, 1, 8);
+              const reach = await runMany(team, key, ST(key), 8);
               for (const st0 of starts) { if (st0 >= reach.avg - 10) continue; const t = tabRow(st0, reach.avg); if (t) per.push({ start: st0, floors: reach.avg, money: t.money, geo: t.geo, gv: t.geo.reduce((a, n, k) => a + n * GW[k], 0), table: true }); }
               const want = starts.filter(x => x <= recStart(reach.avg)).pop() || 1;
               const bestG = per.find(x => x.start === want) || per[0];
