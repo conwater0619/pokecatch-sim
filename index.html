@@ -2343,7 +2343,7 @@ function setup() {
     const desc = rows.map((x, i) => { const o = JSON.parse(snap[i]); return `${nm(o.id)}${o.shiny ? '★' : ''} R${x.r !== '' ? x.r : (o.rank || 0)}${x.t === 'phys' ? ' 물리맛' : x.t === 'spec' ? ' 특수맛' : x.t === 'none' ? ' 맛없음' : (o.taste ? ' 맛' : '')}`; }).join(' · ');
     const div = document.createElement('div');
     div.className = 'res';
-    div.innerHTML = `<b style="color:${pct >= 80 ? 'var(--ok)' : pct >= 40 ? 'var(--mid)' : 'var(--bad)'}">${pct}%</b> <span class="muted">(${w}승 ${n - w}패)</span> · ${esc(BOSSES.find(b => String(b[0]) === String(BOSS))[1])} 엘리트 ${TIERS[tier - 1]}<br><span style="font-size:13px">${esc(desc)}</span>`;
+    div.innerHTML = `<b style="color:${pct >= 80 ? 'var(--ok)' : pct >= 40 ? 'var(--mid)' : 'var(--bad)'}">${pct}%</b> <span class="muted">(${w}승 ${n - w}패)</span> · ${esc(BOSSES.find(b => String(b[0]) === String(BOSS))[1])} ${tier === 6 ? '✨ 이로치전' : '엘리트 ' + (TIERS[tier - 1])}<br><span style="font-size:13px">${esc(desc)}</span>`;
     $('#results').prepend(div);
   };
 }

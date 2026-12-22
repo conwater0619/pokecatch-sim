@@ -2503,7 +2503,7 @@
     const pct = Math.round(w / n * 100);
     const div = document.createElement('div');
     div.style.cssText = 'border-top:1px solid #ddd;padding:6px 0';
-    div.innerHTML = `<b style="font-size:16px;color:${pct >= 80 ? '#16a34a' : pct >= 40 ? '#d97706' : '#dc2626'}">${pct}%</b> <span style="color:#666">(${w}승 ${n - w}패)</span> · ${BOSSES.find(b => String(b[0]) === String(BOSS))[1]} 엘리트 ${['I', 'II', 'III', 'IV', 'V'][tier - 1]}<br><span style="font-size:12px">${desc}</span>`;
+    div.innerHTML = `<b style="font-size:16px;color:${pct >= 80 ? '#16a34a' : pct >= 40 ? '#d97706' : '#dc2626'}">${pct}%</b> <span style="color:#666">(${w}승 ${n - w}패)</span> · ${BOSSES.find(b => String(b[0]) === String(BOSS))[1]} ${tier === 6 ? '✨ 이로치전' : '엘리트 ' + (['I', 'II', 'III', 'IV', 'V'][tier - 1])}<br><span style="font-size:12px">${desc}</span>`;
     $('#pcres').prepend(div);
   };
 })();
