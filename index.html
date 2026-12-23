@@ -443,7 +443,7 @@ function setup() {
         };
         const c1 = await climb(startFrom([]));
         if (!c1) return { err: '전투 시작 실패' };
-        if (useCost && !window.__pcStop) { say('🔍 이미 키워 둔 포켓몬 위주로 한 번 더 찾는 중…'); await climb(startFrom(cheap.map(x => x.m))); }
+        if (useCost && !window.__pcStop) { say('🔍 이미 키워 둔 포켓몬 위주로 한 번 더 찾는 중…'); const st0 = startFrom(cheap.map(x => x.m)), r0 = await evalTeam(st0, Q); if (r0.w > 0 || r0.sc > 0.7) await climb(st0); }  // 근처도 못 가는 팀이면 건너뜀
         if (deep && !window.__pcStop && supList.length) { say('🔍 상태이상 요원을 넣고 한 번 더 찾는 중…'); await climb(startFrom(supList.slice(0, 2))); }
         // 전설·메가는 한 마리씩만이라 한 칸씩 바꾸기로는 잘 안 넘어감 → 지금 최고 팀에서 전설·메가를 상위 4마리씩 짝지어 바꿔 보고, 제일 나은 데서 다시 출발
         if (deep && !window.__pcStop) {
@@ -486,7 +486,7 @@ function setup() {
             if (!o.taste) ups.push({ m, o, k: 'taste', w: 1 });
           });
           ups.sort((a, b) => b.w - a.w);
-          const N2 = NC;
+          const N2 = Math.max(20, Q * 3);
           const tryRate = async (n, early) => {
             MINOV = new Map(); for (const u of ups) if (u.off) { const x = MINOV.get(u.m.uid) || {}; x[u.k] = false; MINOV.set(u.m.uid, x); }
             S.team = team.map(m => m.uid); let w = 0, d = 0;
@@ -512,7 +512,7 @@ function setup() {
           return { ups, rate, full, target, cost };
         };
         if (rankMode === 'tier' && !window.__pcStop) {
-          for (const f of finals) { if (window.__pcStop) break; f.minInv = await minInvOf(f); }
+          for (const f of finals) { if (window.__pcStop) break; if (useCost && f !== finals[0] && f.w / f.n < tgt - 0.05) continue; f.minInv = await minInvOf(f); }  // 목표 못 넘은 후보는 최소 투자 계산 생략
           const mc = f => !f.minInv ? 1e12 : f.minInv.rate >= f.minInv.target - 0.07 ? f.minInv.cost : 1e9 + f.minInv.cost;
           const ok2 = f => !!f.minInv && f.minInv.rate >= f.minInv.target - 0.07;
           finals.sort((a, b) => { const A1 = ok2(a), B1 = ok2(b); if (A1 !== B1) return A1 ? -1 : 1; if (A1 && B1) return (mc(a) - mc(b)) || (b.sc - a.sc); const d = b.w / b.n - a.w / a.n; return Math.abs(d) > 1e-9 ? d : b.sc - a.sc; });
