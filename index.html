@@ -61,7 +61,7 @@ select,input{font:inherit;font-size:14px;border:1px solid var(--line);border-rad
     <div class="row"><span class="muted">팀 불러오기</span><span id="presets"></span></div>
     <datalist id="mons"></datalist>
     <div id="slots"></div>
-    <div style="margin:6px 0;padding:8px;background:#f1f4ff;border-radius:8px"><b>자동 추천</b> <select id="pcrmode" style="font-size:12px"><option value="tier">앞으로 키울 걸 가정</option><option value="cur">지금 상태 그대로</option></select> <select id="pcrtgt" style="font-size:12px" title="이 승률만 넘으면 투자가 제일 적은 팀을 골라"><option value="0.1" selected>목표 10%↑</option><option value="0.3">30%↑</option><option value="0.5">50%↑</option><option value="0.7">70%↑</option><option value="0.9">90%↑</option></select> <select id="pcrq" style="font-size:12px"><option value="6">빠르게</option><option value="10" selected>보통</option><option value="16">꼼꼼히</option></select> <button id="pcrec">추천 찾기</button><div style="font-size:11px;color:#666"><span id="pcrmodehelp">앞으로 키울 걸 가정: 랭크를 단계까지 올리고 Lv100, 포켓블록 안 먹인 포켓몬은 최대(+20%)로 먹였다고 치고 계산해 · 목표 승률만 넘으면 투자(주얼→레벨→포켓블록)가 제일 적은 팀을 골라</span><br>📌 팀 칸 옆 핀을 체크하면 그 포켓몬은 고정하고 나머지 자리만 찾아 · 전설 1·메가 1 규칙 적용</div><div id="pcrecmsg" style="font-size:12px"></div><div id="pcrecout"></div></div>
+    <div style="margin:6px 0;padding:8px;background:#f1f4ff;border-radius:8px"><b>자동 추천</b> <select id="pcrmode" style="font-size:12px"><option value="tier">앞으로 키울 걸 가정</option><option value="cur">지금 상태 그대로</option></select> <select id="pcrtgt" style="font-size:12px" title="이 승률만 넘으면 투자가 제일 적은 팀을 골라"><option value="0.1" selected>목표 10%↑</option><option value="0.3">30%↑</option><option value="0.5">50%↑</option><option value="0.7">70%↑</option><option value="0.9">90%↑</option></select> <select id="pcrq" style="font-size:12px"><option value="6">빠르게</option><option value="10" selected>보통</option><option value="16">꼼꼼히</option></select> <button id="pcrec">추천 찾기</button><div style="font-size:11px;color:#666"><span id="pcrmodehelp">앞으로 키울 걸 가정: 랭크를 단계까지 올리고 Lv100, 포켓블록 안 먹인 포켓몬은 최대(+20%)로 먹였다고 치고 계산해 · 목표 승률만 넘으면 투자(주얼→포켓블록)가 제일 적은 팀을 골라</span><br>📌 팀 칸 옆 핀을 체크하면 그 포켓몬은 고정하고 나머지 자리만 찾아 · 전설 1·메가 1 규칙 적용</div><div id="pcrecmsg" style="font-size:12px"></div><div id="pcrecout"></div></div>
     <p class="muted">칸을 비우고 이름 일부(예: 한카)를 치면 목록이 떠. ★ 이로치 · R 랭크 · (박스밖)=키우미집·지하에 있는 포켓몬(시뮬에선 싸움)</p>
     <div class="row"><button class="main" id="run">시뮬 돌리기</button><span id="prog"></span></div>
     <div id="results"></div>
@@ -308,11 +308,11 @@ function setup() {
       const o = JSON.parse(BASE.get(m.uid));
       for (const k of Object.keys(m)) delete m[k];
       Object.assign(m, o);
-      if (rankMode !== 'tier') return;  // 지금 상태 그대로
+      if (m.level < 100) { m.level = 100; m.xp = 0; }  // 레벨은 항상 100으로 계산
+      if (rankMode !== 'tier') return;  // 지금 랭크·블록 그대로
       const ov = MINOV && MINOV.get(m.uid) || {};
       if (ov.rank !== false && (m.rank || 0) < Math.min(5, tier)) m.rank = Math.min(5, tier);
       if (ov.taste !== false && !m.taste) { const s = G.statsOf(m); m.taste = s.atk >= s.spa ? TASTE.phys : TASTE.spec; }
-      if (ov.level !== false && m.level < 100) m.level = 100;
     };
     let MINOV = null;  // 최소 투자 계산용: uid → {rank,taste,level} 중 false면 그 투자는 안 한 걸로
     const unprep = m => { const o = JSON.parse(BASE.get(m.uid)); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); };
@@ -320,7 +320,7 @@ function setup() {
     const ok = team => team.filter(m => isLeg(m.id)).length <= 1 && team.filter(m => isMega(m.id)).length <= 1 && apartOk(team);
     const key = team => team.map(m => m.uid).sort().join(',');
 
-    const costParts = (team, tier) => { let g = 0, l = 0, t = 0; for (const m of team) { const o = JSON.parse(BASE.get(m.uid)); for (let r = (o.rank || 0) + 1; r <= Math.min(5, tier); r++) g += r; if (o.level < 100) l++; if (!o.taste) t++; } return { g, l, t }; };
+    const costParts = (team, tier) => { let g = 0, l = 0, t = 0; for (const m of team) { const o = JSON.parse(BASE.get(m.uid)); for (let r = (o.rank || 0) + 1; r <= Math.min(5, tier); r++) g += r; if (!o.taste) t++; } return { g, l, t }; };
     const costOf = (team, tier) => { const c = costParts(team, tier); return c.g * 100 + c.l * 10 + c.t; };
     return async (BOSS, tier, rankMode, Q, fixed, say, tgt) => {
       rebuildBest();
@@ -339,8 +339,7 @@ function setup() {
       // 1) 후보: 상성·화력 점수(게임 자체 계산) 상위 + 게임 공략 추천 + 고정
       const scored = [];
       for (const { m } of best.values()) {
-        if (rankMode === 'cur' && !fixed.includes(m) && (JSON.parse(BASE.get(m.uid) || '{}').level || 0) < 90) continue;
-        if (window.__pcExcl && window.__pcExcl.has(m.uid) && !fixed.includes(m)) continue;  // 사용자가 뺀 포켓몬  // 지금 그대로: Lv90 미만은 후보에서 뺌
+        if (window.__pcExcl && window.__pcExcl.has(m.uid) && !fixed.includes(m)) continue;  // 사용자가 뺀 포켓몬
         prep(m, tier, rankMode);
         let v = 0; for (const foe of foes) { try { v += A.Adventure.counterValue(m, foe) || 0; } catch (e) {} } v /= foes.length;
         unprep(m);
@@ -482,7 +481,6 @@ function setup() {
           team.forEach(m => {
             const o = JSON.parse(BASE.get(m.uid));
             if ((o.rank || 0) < Math.min(5, tier)) { let g = 0; for (let r = (o.rank || 0) + 1; r <= Math.min(5, tier); r++) g += r; ups.push({ m, o, k: 'rank', w: 100 + g, g }); }
-            if (o.level < 100) ups.push({ m, o, k: 'level', w: 10 + (100 - o.level) / 10 });
             if (!o.taste) ups.push({ m, o, k: 'taste', w: 1 });
           });
           ups.sort((a, b) => b.w - a.w);
@@ -532,7 +530,7 @@ function setup() {
   const recUI = () => {
     const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
     let recBusy = false;
-    const HELP = { tier: '앞으로 키울 걸 가정: 랭크를 단계까지 올리고 Lv100, 포켓블록 안 먹인 포켓몬은 최대(+20%)로 먹였다고 치고 계산해 · 목표 승률만 넘으면 투자(주얼→레벨→포켓블록)가 제일 적은 팀을 골라', cur: '지금 상태 그대로: 지금 랭크·레벨·포켓블록 그대로 계산해 (아무것도 가정 안 함) · Lv90 미만은 후보에서 빼' };
+    const HELP = { tier: '앞으로 키울 걸 가정: 랭크를 단계까지 올리고 Lv100, 포켓블록 안 먹인 포켓몬은 최대(+20%)로 먹였다고 치고 계산해 · 목표 승률만 넘으면 투자(주얼→포켓블록)가 제일 적은 팀을 골라', cur: '지금 상태 그대로: 지금 랭크·포켓블록 그대로 계산해 · 레벨은 항상 100으로 쳐' };
     q('#pcrmode').onchange = () => { const h = q('#pcrmodehelp'); if (h) h.textContent = HELP[q('#pcrmode').value]; };
     q('#pcrec').onclick = async () => {
       if (recBusy) return;
@@ -550,6 +548,7 @@ function setup() {
       recBusy = false; q('#pcrec').disabled = false;
       if (res.err) { say('❌ ' + res.err); return; }
       say(window.__pcStop ? `⏹ 중지함 — 지금까지 ${res.evals}개 중 최고 결과` : `✅ 조합 ${res.evals}개 확인 완료`);
+      const lowLv = team => { const l = team.map(m => JSON.parse(BASE.get(m.uid))).filter(o => o.level < 100); return l.length ? `<div style="font-size:12px;color:#6b7280;margin-top:3px">📈 Lv100으로 계산했어 — 아직 덜 큰 애: ${l.map(o => `${nm(o.id)}${o.shiny ? '★' : ''} Lv${o.level}`).join(', ')}</div>` : ''; };
       const miHtml = mi => {
         const need = mi.ups.filter(u => !u.off), skip = mi.ups.filter(u => u.off);
         const lab = u => `${nm(u.o.id)}${u.o.shiny ? '★' : ''} ${u.k === 'rank' ? `R${u.o.rank || 0}→R${Math.min(5, tier)}` : u.k === 'level' ? `Lv${u.o.level}→100` : '포켓블록'}`;
@@ -561,7 +560,7 @@ function setup() {
       out.innerHTML = res.finals.map((r, i) => {
         const names = r.team.map((m, k) => { const o = JSON.parse(BASE.get(m.uid)); return `${nm(o.id)}${o.shiny ? '★' : ''}<span class="pcex" data-u="${m.uid}" title="이 포켓몬 빼고 다시 찾기" style="cursor:pointer;color:#c00;font-size:11px;padding:0 3px">✕</span>`; }).join(' · ');
         const pct = Math.round(r.w / r.n * 100);
-        return `<div style="border-top:1px solid #ddd;padding:6px 0"><b style="font-size:16px;color:${pct >= 80 ? '#16a34a' : pct >= 40 ? '#d97706' : '#dc2626'}">${pct}%</b> <span style="color:#666;font-size:12px">(${r.w}/${r.n})</span> <button data-i="${i}" class="pcuse">이 팀 넣기</button>${r.ordered ? ` <span style="font-size:11px;color:#4a6cf7">${r.moved ? '🔀 출전 순서 바꿈' : '🔀 순서 확인: 이 순서가 최선'}</span>` : ''}<br><span style="font-size:13px">${names}</span>${r.minInv ? miHtml(r.minInv) : ''}</div>`;
+        return `<div style="border-top:1px solid #ddd;padding:6px 0"><b style="font-size:16px;color:${pct >= 80 ? '#16a34a' : pct >= 40 ? '#d97706' : '#dc2626'}">${pct}%</b> <span style="color:#666;font-size:12px">(${r.w}/${r.n})</span> <button data-i="${i}" class="pcuse">이 팀 넣기</button>${r.ordered ? ` <span style="font-size:11px;color:#4a6cf7">${r.moved ? '🔀 출전 순서 바꿈' : '🔀 순서 확인: 이 순서가 최선'}</span>` : ''}<br><span style="font-size:13px">${names}</span>${r.minInv ? miHtml(r.minInv) : ''}${lowLv(r.team)}</div>`;
       }).join('');
       window.__pcExcl = window.__pcExcl || new Set();
       const exLine = () => { const ids = [...window.__pcExcl]; return ids.length ? `<div style="font-size:12px;margin-top:4px">🚫 뺀 포켓몬: ${ids.map(u => { const o = JSON.parse(BASE.get(u) || '{}'); return `${nm(o.id)}${o.shiny ? '★' : ''}`; }).join(', ')} <button class="pcexclr" style="font-size:11px">다시 넣기</button></div>` : `<div style="font-size:11px;color:#888;margin-top:4px">이름 옆 ✕를 누르면 그 포켓몬을 빼고 다시 찾아 (다른 조합 보기)</div>`; };
@@ -583,7 +582,7 @@ function setup() {
           ts[i].value = '';
           if (rankMode === 'tier' && !o.taste && need('taste')) { const s = G.statsOf(o); ts[i].value = s.atk >= s.spa ? 'phys' : 'spec'; }
         });
-        const lvc = q('#lv100'); if (lvc) lvc.checked = rankMode === 'tier' && (!r.minInv || r.minInv.ups.some(u => u.k === 'level' && !u.off));
+        const lvc = q('#lv100'); if (lvc) lvc.checked = true;
       });
     };
   };
@@ -639,7 +638,7 @@ function setup() {
       ${[0, 1, 2].map(i => `<div style="display:flex;gap:4px;margin:4px 0"><input class="ugm" list="${DLID}" placeholder="${i + 1}번" style="flex:1;font-size:14px;min-width:0"><label title="추천할 때 고정" style="font-size:12px"><input type="checkbox" class="ugpin">📌</label></div>`).join('')}
       <label style="font-size:12px"><input type="checkbox" id="ugskip" checked> 오늘 이미 지하 간 포켓몬·탐사 중·방금 4칸으로 짠 포켓몬은 추천에서 빼기</label>
       <div style="margin:6px 0"><button id="ugrun">시뮬 돌리기</button> <button id="ugrec">추천 찾기</button> <span id="ugmsg" style="font-size:12px"></span></div>
-      <div style="font-size:11px;color:#666">지금 랭크·레벨 그대로 계산 · 결과는 도달 층 평균(최저~최고)</div>
+      <div style="font-size:11px;color:#666">지금 랭크 그대로 · Lv100으로 계산 계산 · 결과는 도달 층 평균(최저~최고)</div>
       <div id="ugout"></div>`;
     (ROOT === document ? document.getElementById('stepSim') : ROOT).appendChild(wrap);
     const clone = m => { const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m)); if (window.__pc100 && o.level < 100) { o.level = 100; o.xp = 0; } return o; };
@@ -1037,7 +1036,7 @@ function setup() {
         </div>
         ${slotHtml('cdm', 6)}
         <div style="margin:6px 0"><button id="cdcur">지난번 사탕공장 팀</button> <button id="cdrun">시뮬 돌리기</button> <span id="cdmsg" style="font-size:12px"></span></div>
-        <div style="font-size:11px;color:#666">지금 랭크·레벨 그대로 · 결과는 도달 층 평균(최저~최고)</div><div id="cdout"></div>`;
+        <div style="font-size:11px;color:#666">지금 랭크 그대로 · Lv100으로 계산 · 결과는 도달 층 평균(최저~최고)</div><div id="cdout"></div>`;
       host.appendChild(w);
       q('#cdcur').onclick = () => fill('.cdm', (S.eventTeams && S.eventTeams.candy) || (S.candy && S.candy.last && S.candy.last.team) || []);
       let busy = false;
@@ -1714,7 +1713,7 @@ function setup() {
     const w = document.createElement('div');
     w.id = 'secRT'; w.style.cssText = 'margin-top:12px;padding:8px;background:#eef7ff;border-radius:8px';
     w.innerHTML = `<b>루트: 어디부터 깨고, 누구부터 키울까</b>
-      <div style="font-size:12px;color:#555;margin:4px 0">아직 안 깬 다음 엘리트 단계마다 공략 팀을 내 포켓몬으로 채워서 시뮬해. 지금 상태 그대로(Lv90 미만이 끼는 팀은 제외) / 공략 팀만큼 키웠을 때(랭크·맛·Lv100) 두 가지로 보고, 필요한 주얼과 보유량을 같이 계산해. 메가레이드는 화요일에만 열려서 제외.</div>
+      <div style="font-size:12px;color:#555;margin:4px 0">아직 안 깬 다음 엘리트 단계마다 공략 팀을 내 포켓몬으로 채워서 시뮬해. 지금 랭크 그대로(레벨은 100으로 계산) / 공략 팀만큼 키웠을 때(랭크·맛·Lv100) 두 가지로 보고, 필요한 주얼과 보유량을 같이 계산해. 메가레이드는 화요일에만 열려서 제외.</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><select id="rtq"><option value="4">빠르게 (보스당 4판)</option><option value="6" selected>보통 (6판)</option><option value="10">꼼꼼히 (10판)</option></select><button id="rtrun">루트 계산</button><span id="rtmsg" style="font-size:12px"></span></div>
       <div id="rtout"></div>`;
     host.appendChild(w);
@@ -1723,6 +1722,7 @@ function setup() {
     const base = m => JSON.parse(BASE.get(m.uid) || JSON.stringify(m));
     const prep = (m, b) => {
       const o = base(m); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o);
+      if (m.level < 100) m.level = 100;  // 레벨은 항상 100
       if (!b) return;
       if ((m.rank || 0) < Math.min(5, b.r || 0)) m.rank = Math.min(5, b.r || 0);
       if (b.pct && !m.taste) { const s = G.statsOf({ ...o, level: 100 }); m.taste = s.atk >= s.spa ? TASTE.phys : TASTE.spec; }
@@ -1786,8 +1786,7 @@ function setup() {
           if (window.__pcStop) break;
           const ids = Object.values(tm.ids || {}), mb = Object.values(tm.monBuilds || {});
           const mons = ids.map(ownBest); if (mons.some(m => !m)) continue;
-          const low = mons.some(m => (base(m).level || 0) < 90);  // Lv90 미만이 끼면 '지금 그대로'는 계산 안 함
-          const wNow = low ? 0 : await rate(bo.B, tier, mons, null, N);
+          const wNow = await rate(bo.B, tier, mons, null, N);
           if (!now || wNow > now.wr) now = { ids, mons, mb, wr: wNow };
           const wInv = wNow >= 0.99 ? wNow : await rate(bo.B, tier, mons, mb, N);
           const cost = []; let taste = 0, lvl = 0; const lvls = [];
@@ -1849,7 +1848,7 @@ function setup() {
           if (rs[k]) rs[k].value = kind === 'now' || !m ? '' : String(Math.max(base(m).rank || 0, Math.min(5, (t.mb[k] || {}).r || 0)));
           if (tt[k]) { if (kind !== 'now' && m && (t.mb[k] || {}).pct && !base(m).taste) { const s = G.statsOf({ ...base(m), level: 100 }); tt[k].value = s.atk >= s.spa ? 'phys' : 'spec'; } else tt[k].value = ''; }
         });
-        const lvc = q('.pclv') || q('#lv100'); if (lvc) lvc.checked = kind !== 'now';
+        const lvc = q('.pclv') || q('#lv100'); if (lvc) lvc.checked = true;
         const tab = ROOT.querySelector('.pctabs button[data-s="secEL"]'); if (tab) tab.click();
       });
       say(window.__pcStop ? '⏹ 중지함 — 여기까지 계산한 결과' : `✅ 완료 (${rows.length}곳 확인)`);
@@ -2274,7 +2273,8 @@ function setup() {
     const el = document.createElement('div'); el.id = 'secEL';
     [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV|DY)$/.test(c.id)).forEach(c => el.appendChild(c));
     const bar = document.createElement('div'); bar.className = 'pctabs';
-    bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:1 1 30%;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button><button id="pcreset" title="입력한 팀·결과·뺀 포켓몬·기술 잠금을 전부 비우기" style="flex:1 1 30%">🧹 초기화</button><button id="pc100" title="사탕공장·포켓블록 보스·지하탐사 계산(시뮬·추천·뭘 더 키우면)에서 Lv100 미만 포켓몬을 Lv100으로 치고 계산. 엘리트·리그는 아래 \'레벨100\' 체크로 따로 정해" style="flex:1 1 100%">📈 Lv100 가정: 끔</button>`;
+    if (window.__pc100 === undefined) window.__pc100 = true;  // 기본: 항상 Lv100으로 계산
+    bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:1 1 30%;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button><button id="pcreset" title="입력한 팀·결과·뺀 포켓몬·기술 잠금을 전부 비우기" style="flex:1 1 30%">🧹 초기화</button><button id="pc100" title="사탕공장·포켓블록 보스·지하탐사 계산(시뮬·추천·뭘 더 키우면)에서 Lv100 미만 포켓몬을 Lv100으로 치고 계산. 엘리트·리그는 아래 \'레벨100\' 체크로 따로 정해" style="flex:1 1 100%">📈 Lv100 가정: 켬 (사탕공장·블록보스·지하)</button>`;
     const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY');
     host.insertBefore(bar, first); host.insertBefore(el, first);
     const style = document.createElement('style');
