@@ -325,10 +325,12 @@ function setup() {
     return async (BOSS, tier, rankMode, Q, fixed, say, tgt) => {
       rebuildBest();
       const useCost = rankMode === 'tier' && tgt != null;
-      const okR = r => useCost && !r.cut && r.w / r.n >= tgt - 1e-9;
+      const NC = Math.max(30, Q * 4), NF = NC * 2;  // NC: 목표 넘었는지 확인하는 판수, NF: 마지막에 새로 돌리는 판수
+      // 짧은 판수(6~16판)에서 운으로 목표를 넘은 팀을 통과로 치지 않게, NC판 이상 돌린 결과로만 '목표 넘음' 인정
+      const okR = r => useCost && !r.cut && r.n >= NC && r.w / r.n >= tgt - 1e-9;
       // 목표 못 넘은 팀끼리는 '이긴 판 수'를 먼저 봄 (진행도만 보면 매번 95% 깎고 지는 팀이 40% 이기는 팀보다 높게 나옴)
       const val = r => r.w / r.n + 0.2 * r.sc;
-      const better = (a, b) => { const A1 = okR(a), B1 = okR(b); if (A1 && B1) { const ca = costOf(a.team, tier), cb = costOf(b.team, tier); return ca < cb || (ca === cb && a.sc > b.sc + 1e-9); } if (A1 !== B1) return A1; return val(a) > val(b) + 1e-9; };
+      const better = (a, b) => { const A1 = okR(a), B1 = okR(b); if (A1 && B1) { const ca = costOf(a.team, tier), cb = costOf(b.team, tier); return ca < cb || (ca === cb && val(a) > val(b) + 1e-9); } if (A1 !== B1) return A1; return val(a) > val(b) + 1e-9; };
       const cmp = (a, b) => better(a, b) ? -1 : better(b, a) ? 1 : 0;
       let foes;
       if (isLeague(BOSS)) foes = leagueFoes(BOSS.slice(2)).map(id => ({ id, level: 100, boss: false }));
@@ -342,7 +344,8 @@ function setup() {
         prep(m, tier, rankMode);
         let v = 0; for (const foe of foes) { try { v += A.Adventure.counterValue(m, foe) || 0; } catch (e) {} } v /= foes.length;
         unprep(m);
-        scored.push({ m, v });
+        let v0 = 0; if (useCost) { for (const foe of foes) { try { v0 += A.Adventure.counterValue(m, foe) || 0; } catch (e) {} } }  // 지금 키운 그대로의 점수 (투자 적은 팀 찾기용)
+        scored.push({ m, v, v0 });
       }
       scored.sort((a, b) => b.v - a.v);
       let tipArr = isLeague(BOSS) ? [] : ((LZ.get(BOSS) || {}).tips || []); if (!tipArr.length && !isLeague(BOSS)) { try { tipArr = (LZ.eliteTips(BOSS) || []).map(x => typeof x === 'object' ? x.id : x); } catch (e) {} }
@@ -375,6 +378,9 @@ function setup() {
       } catch (e) {}
       const PMAX = (isLeague(BOSS) ? 16 : 22) + (Q >= 16 ? 8 : 0);
       for (const x of scored) { if (pool.length >= PMAX) break; addP(x.m); }
+      const cheap = useCost ? scored.slice().sort((x, y) => y.v0 - x.v0) : [];
+      cheap.slice(0, 10).forEach(x => addP(x.m));  // 이미 키워 둔 애들도 꼭 후보로
+      if (useCost) cheap.filter(x => isMega(x.m.id)).slice(0, 2).forEach(x => addP(x.m));
       const outBox = pool.filter(m => !S.mons.includes(m));
       outBox.forEach(m => S.mons.push(m));
       const origTeam = S.team;
@@ -408,6 +414,7 @@ function setup() {
           let team = start;
           let cur = await evalTeam(team, Q);
           if (cur.sc < 0) return null;
+          if (useCost && cur.w / cur.n >= tgt - 1e-9) cur = await evalTeam(team, NC);
           // 3) 한 칸씩 바꿔보기
           for (let pass = 0; pass < (isLeague(BOSS) ? 2 : deep ? 4 : 3); pass++) {
             let improved = false;
@@ -419,11 +426,12 @@ function setup() {
                 const t2 = team.slice(); t2[i] = c;
                 if (!ok(t2)) continue;
                 const okC = okR(cur);
-                if (okC && costOf(t2, tier) >= costOf(team, tier)) continue;  // 이미 목표 넘었으면 더 싼 팀만 볼 가치가 있음
-                let r = await evalTeam(t2, Q, false, okC ? null : val(cur));
+                if (okC && costOf(t2, tier) > costOf(team, tier)) continue;  // 이미 목표 넘었으면 더 싸거나 같은 값에 더 센 팀만
+                let r = await evalTeam(t2, Q, false, okC ? tgt : val(cur));
+                if (useCost && !r.cut && r.w / r.n >= tgt - 1e-9) r = await evalTeam(t2, NC);  // 목표 넘은 것 같으면 더 돌려서 진짜인지 확인
                 if (!r.cut && better(r, cur)) {
                   // 운으로 튄 건지 판수를 두 배로 늘려 두 팀 다시 비교 (꼼꼼히·보통)
-                  if (Q >= 10 && !okR(r)) { const r2 = await evalTeam(t2, Q * 2), c2 = await evalTeam(team, Q * 2); if (!better(r2, c2)) continue; r = { ...r }; }
+                  if (Q >= 10 && !okR(r) && r.n < NC) { const r2 = await evalTeam(t2, Q * 2), c2 = await evalTeam(team, Q * 2); if (!better(r2, c2)) continue; r = { ...r }; }
                   team = t2; cur = r; improved = true;
                 }
                 say(okR(cur) ? `🔍 조합 ${evals}개 확인… 목표 넘는 팀 중 최소 투자 찾는 중 (지금 ${Math.round(cur.w / cur.n * 100)}%)` : `🔍 조합 ${evals}개 확인… 지금 최고 ${Math.round(cur.w / cur.n * 100)}%`);
@@ -435,6 +443,7 @@ function setup() {
         };
         const c1 = await climb(startFrom([]));
         if (!c1) return { err: '전투 시작 실패' };
+        if (useCost && !window.__pcStop) { say('🔍 이미 키워 둔 포켓몬 위주로 한 번 더 찾는 중…'); await climb(startFrom(cheap.map(x => x.m))); }
         if (deep && !window.__pcStop && supList.length) { say('🔍 상태이상 요원을 넣고 한 번 더 찾는 중…'); await climb(startFrom(supList.slice(0, 2))); }
         // 전설·메가는 한 마리씩만이라 한 칸씩 바꾸기로는 잘 안 넘어감 → 지금 최고 팀에서 전설·메가를 상위 4마리씩 짝지어 바꿔 보고, 제일 나은 데서 다시 출발
         if (deep && !window.__pcStop) {
@@ -461,14 +470,14 @@ function setup() {
         const tops = [...byKey.values()].sort(cmp);
         const uniq = tops.slice(0, deep ? 5 : 3);
         const finals = [];
-        for (const r of uniq) { if (window.__pcStop) { finals.push(r); continue; } say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); finals.push(await evalTeam(r.team, Math.max(30, Q * 4))); }
+        for (const r of uniq) { if (window.__pcStop) { finals.push(r); continue; } say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); finals.push(await evalTeam(r.team, NF)); }
         // 최종 순서: 목표 넘은 팀(투자 적은 순) → 그다음은 승률 높은 순 (진행도는 동점일 때만)
         finals.sort((a, b) => { const A1 = okR(a), B1 = okR(b); if (A1 !== B1) return A1 ? -1 : 1; if (A1 && B1) return cmp(a, b); const d = b.w / b.n - a.w / a.n; return Math.abs(d) > 1e-9 ? d : b.sc - a.sc; });
         // (출전 순서는 게임이 알아서 정해서 결과에 영향 없음: 레이드는 6마리가 한꺼번에 나오고, 리그는 게임이 상대에 맞춰 내보냄)
         // 6) 최소 투자: 비싼 투자부터 하나씩 빼보고, 승률이 목표 이상이면 안 해도 되는 걸로
         const minInvOf = async res0 => {
           const team = res0.team, full = res0.w / res0.n;
-          const target = useCost ? tgt : (full >= 0.9 ? 0.9 : Math.max(0, full - 0.05));
+          const target = useCost && full >= tgt - 0.05 ? Math.min(tgt, full) : (full >= 0.9 ? 0.9 : Math.max(0, full - 0.05));
           const ups = [];
           team.forEach(m => {
             const o = JSON.parse(BASE.get(m.uid));
@@ -477,7 +486,7 @@ function setup() {
             if (!o.taste) ups.push({ m, o, k: 'taste', w: 1 });
           });
           ups.sort((a, b) => b.w - a.w);
-          const N2 = Math.max(20, Q * 2);
+          const N2 = NC;
           const tryRate = async (n, early) => {
             MINOV = new Map(); for (const u of ups) if (u.off) { const x = MINOV.get(u.m.uid) || {}; x[u.k] = false; MINOV.set(u.m.uid, x); }
             S.team = team.map(m => m.uid); let w = 0, d = 0;
@@ -494,7 +503,10 @@ function setup() {
             say(`💰 최소 투자 찾는 중… (${i + 1}/${ups.length})`);
             if (await tryRate(N2, true) < target) ups[i].off = false;
           }
-          const rate = await tryRate(Math.max(30, Q * 4), false);
+          let rate = await tryRate(NF, false);
+          // 새로 돌려보니 목표에 못 미치면, 마지막에 뺀 투자부터 다시 넣음 (운 좋게 통과한 것 되돌리기)
+          for (let k = ups.length - 1; k >= 0 && rate < target - 0.03 && !window.__pcStop; k--) { if (!ups[k].off) continue; ups[k].off = false; say('💰 최소 투자 다시 확인 중…'); rate = await tryRate(NF, false); }
+          if (!ups.some(u => u.off)) rate = full;
           const need = ups.filter(u => !u.off);
           const cost = need.reduce((a, u) => a + (u.k === 'rank' ? u.g * 100 : u.k === 'level' ? 10 : 1), 0);
           return { ups, rate, full, target, cost };
@@ -543,7 +555,7 @@ function setup() {
         const lab = u => `${nm(u.o.id)}${u.o.shiny ? '★' : ''} ${u.k === 'rank' ? `R${u.o.rank || 0}→R${Math.min(5, tier)}` : u.k === 'level' ? `Lv${u.o.level}→100` : '포켓블록'}`;
         const gems = need.filter(u => u.k === 'rank').reduce((a, u) => a + u.g, 0), lv = need.filter(u => u.k === 'level').length, tt = need.filter(u => u.k === 'taste').length;
         return `<div style="margin-top:4px;padding:5px 8px;background:#fffbea;border:1px solid #f3e3a1;border-radius:8px;font-size:12px">
-          💰 <b>최소 투자: ${need.length ? [gems ? `주얼 ${gems}개` : '', lv ? `레벨업 ${lv}마리` : '', tt ? `포켓블록 ${tt}마리` : ''].filter(Boolean).join(' · ') : '투자 없이 지금 그대로'}</b> → 승률 <b>${Math.round(mi.rate * 100)}%</b> <span style="color:#666">(다 키우면 ${Math.round(mi.full * 100)}%)</span>
+          💰 <b>최소 투자: ${need.length ? [gems ? `주얼 ${gems}개` : '', lv ? `레벨업 ${lv}마리` : '', tt ? `포켓블록 ${tt}마리` : ''].filter(Boolean).join(' · ') : '투자 없이 지금 그대로'}</b> → 승률 <b>${Math.round(mi.rate * 100)}%</b> <span style="color:#666">${mi.ups.some(u => u.off) ? (mi.full > mi.rate + 0.03 ? `(다 키우면 ${Math.round(mi.full * 100)}%)` : '(다 키워도 비슷해)') : '(전부 키운 상태)'}</span>
           ${need.length ? `<br>할 것: ${need.map(lab).join(', ')}` : ''}${skip.length ? `<br><span style="color:#16a34a">안 해도 됨: ${skip.map(lab).join(', ')}</span>` : ''}</div>`;
       };
       out.innerHTML = res.finals.map((r, i) => {
