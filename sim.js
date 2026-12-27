@@ -2420,25 +2420,100 @@
     try { run(); } catch (e) { q('#sqout').textContent = '❌ ' + String(e).slice(0, 80); }
   })();
 
+  // ===== 교환: 마켓 분위기 시간표 + 이로치 교환 성사 확률 =====
+  (() => {
+    const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
+    const WT = A.WorldTrade, W = A.CONFIG && A.CONFIG.WORLD_TRADE;
+    if (!host || host.querySelector('#secMK') || !WT || !WT.moodLevel || !WT.shinyDemand || !W || !W.SHINY_TICK) return;
+    const q = s => ROOT.querySelector(s), HR = 36e5;
+    const MOOD = [['조용', '#e5e7eb', '#6b7280'], ['보통', '#eef2ff', '#4b5563'], ['북적', '#fde68a', '#92400e'], ['러시', '#fca5a5', '#991b1b']];
+    const w = document.createElement('div');
+    w.id = 'secMK'; w.style.cssText = 'margin-top:12px;padding:8px;background:#fffbeb;border-radius:8px';
+    w.innerHTML = `<b>🔁 교환 · 마켓 분위기</b> <button id="mkre" style="font-size:12px">새로고침</button>
+      <div style="font-size:11px;color:#666;margin:4px 0">분위기는 1시간마다 바뀌고 모두에게 똑같아. 북적·러시일수록 네 이로치 제안을 더 자주 살펴봐.</div>
+      <div id="mktime" style="font-size:13px"></div>
+      <div style="margin:10px 0 4px;font-weight:700">✨ 이로치 교환 성사 확률</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><select id="mkside"><option value="give">내가 줄 포켓몬 고르기</option><option value="want">받고 싶은 포켓몬 고르기</option></select>
+        <select id="mkmon" style="flex:1;min-width:0"></select><select id="mkwhen"></select></div>
+      <div id="mkout" style="font-size:13px;margin-top:6px"></div>
+      <div style="font-size:11px;color:#666;margin-top:6px">3시간 걸어뒀을 때 누가 받아갈 확률이야. 게임의 교환 공식 그대로 계산해. 내 포켓몬은 랭크 안 올린 이로치(전설·메가 제외)만, 받을 건 아직 없는 이로치 중 같은 희귀도만 나와.</div>`;
+    host.appendChild(w);
+    const REGS = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos'], TN = ['흔함', '조금 드묾', '드묾'];
+    const tier = id => G.tierIndex(id), okT = id => { try { return G.shinyTradeOk ? G.shinyTradeOk(id) !== false : true; } catch (e) { return true; } };
+    const at = (a, k) => (Array.isArray(a) ? a[k] : a) || 0;
+    // 게임 공식: 첫 추첨까지 대기 → 일정 간격으로 추첨, 확률은 점점 줄고 최저 확률 밑으로는 안 내려감. 분위기는 추첨 속도만 바꿈
+    const chance = (m, want, t0) => {
+      const k = WT.shinyDemand(m, want), gap = at(W.SHINY_TICK, k); if (!gap) return 0;
+      const d = WT.delayMin(m, want), p0 = at(W.SHINY_TICK_FIRST, k), pm = at(W.SHINY_TICK_P, k), dec = W.SHINY_TICK_DECAY || 0, tg = at(W.SHINY_TARGET, k) || 1 / 0, aft = W.SHINY_AFTER ?? 1, end = (W.SHINY_LIFE || 180) - 5, J = W.JITTER || 0;
+      if (at(W.SHINY_SURE, k)) return 1;
+      let tot = 0; const js = [-1, -0.5, 0, 0.5, 1];
+      for (const j of js) {
+        let s = 0, miss = 1;
+        for (let y = 0; y < 1000; y++) {
+          s += (y === 0 && d != null ? Math.max(at(W.SHINY_MIN, k), d * (at(W.SHINY_SLOW, k) || 1)) * (1 + j * J) : gap) / (WT.speed(t0 + s * 6e4) || 1);
+          if (s > end) break;
+          miss *= 1 - Math.min(1, Math.max(pm, p0 * Math.pow(dec, y)) * (s > tg ? aft : 1));
+        }
+        tot += 1 - miss;
+      }
+      return tot / js.length;
+    };
+    const hh = t => { const d = new Date(t), n = new Date(); const dd = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(n).setHours(0, 0, 0, 0)) / 864e5); return `${dd === 0 ? '오늘' : dd === 1 ? '내일' : `${d.getMonth() + 1}/${d.getDate()}`} ${d.getHours()}시`; };
+    const next = (lv, from) => { for (let t = from; t < from + 24 * 30 * HR; t += HR) if (WT.moodLevel(t + 6e4) >= lv) return t; return 0; };
+    const drawTime = () => {
+      const h0 = Math.floor(Date.now() / HR) * HR, days = {};
+      for (let i = 0; i < 48; i++) { const t = h0 + i * HR, d = new Date(t), key = hh(t).split(' ')[0]; if (!/오늘|내일/.test(key)) break; const l = WT.moodLevel(t + 6e4); (days[key] = days[key] || []).push([d.getHours(), l, i === 0]); }
+      const good = []; for (let i = 0, t = h0; i < 30; i++, t += HR) if (WT.moodLevel(t + 6e4) >= 2) { const last = good[good.length - 1]; if (last && last[1] === t) last[1] = t + HR; else good.push([t, t + HR]); }
+      const nr = next(3, h0), now = MOOD[WT.moodLevel(h0 + 6e4)] || MOOD[1];
+      q('#mktime').innerHTML = `<div style="margin:4px 0">지금 <b style="background:${now[1]};color:${now[2]};border-radius:6px;padding:1px 8px">${now[0]}</b> · 👉 걸기 좋은 시간: <b>${good.length ? good.slice(0, 5).map(([a, b]) => `${hh(a)}~${new Date(b).getHours()}시`).join(', ') : '30시간 안에는 없음'}</b></div>
+        <div style="font-size:12px;color:#666">다음 러시: ${nr ? hh(nr) : '30일 안에 없음'}</div>` +
+        Object.entries(days).map(([k, a]) => `<div style="margin-top:6px"><span style="font-size:12px;font-weight:700">${k}</span><div style="display:grid;grid-template-columns:repeat(8,1fr);gap:3px;margin-top:2px">${a.map(([h, l, n]) => `<div style="background:${MOOD[l][1]};color:${MOOD[l][2]};border-radius:6px;text-align:center;font-size:11px;padding:3px 0;${n ? 'outline:2px solid #4a6cf7' : ''}">${h}시<br><b>${MOOD[l][0]}</b></div>`).join('')}</div></div>`).join('');
+      const b = next(2, h0), sel = q('#mkwhen'), cur = sel.selectedIndex, o = [[Date.now(), '지금 걸면']];
+      if (b && b > h0) o.push([b + 6e4, `${hh(b)} (${MOOD[WT.moodLevel(b + 6e4)][0]})`]);
+      if (nr && nr > h0 && nr !== b) o.push([nr + 6e4, `${hh(nr)} (러시)`]);
+      sel.innerHTML = o.map(([v, t]) => `<option value="${v}">${t}</option>`).join(''); sel.selectedIndex = Math.min(Math.max(0, cur), o.length - 1);
+    };
+    const gives = () => { const best = new Map(); for (const m of S.mons) { if (!m.shiny || (m.rank || 0) > 0 || !G.DEX[m.id] || G.DEX[m.id].mega || G.DEX[m.id].legendary || G.DEX[m.id].mythical || !(tier(m.id) <= 2) || !okT(m.id)) continue; const c = best.get(m.id); if (!c || m.level < c.level) best.set(m.id, m); } return [...best.values()].sort((a, b) => tier(a.id) - tier(b.id) || WT.monScore(b) - WT.monScore(a)); };
+    const wants = () => { const s = new Set(); for (const r of REGS) { try { for (const id of G.shinyDex(r).ids) if (!G.shinyGot(id) && tier(id) <= 2 && okT(id) && !G.DEX[id].legendary && !G.DEX[id].mythical) s.add(id); } catch (e) {} } return [...s].sort((a, b) => tier(a) - tier(b) || a - b); };
+    const fill = () => {
+      const give = q('#mkside').value === 'give', sel = q('#mkmon'), cur = sel.value, L = give ? gives().map(m => [m.uid, tier(m.id), `${nm(m.id)}★ L${m.level}`]) : wants().map(id => [id, tier(id), nm(id)]);
+      sel.innerHTML = L.length ? [0, 1, 2].map(t => { const a = L.filter(x => x[1] === t); return a.length ? `<optgroup label="${TN[t]}">${a.map(x => `<option value="${x[0]}">${x[2]}</option>`).join('')}</optgroup>` : ''; }).join('') : '<option value="">없음</option>';
+      if (L.some(x => String(x[0]) === cur)) sel.value = cur;
+      calc();
+    };
+    const calc = () => {
+      const give = q('#mkside').value === 'give', v = q('#mkmon').value, t0 = Math.max(Date.now(), +q('#mkwhen').value || 0), out = q('#mkout');
+      if (!v) { out.textContent = ''; return; }
+      let rows = [];
+      if (give) { const m = S.mons.find(x => x.uid === v); if (!m) { out.textContent = ''; return; } rows = wants().filter(id => tier(id) === tier(m.id)).map(id => [nm(id), chance(m, id, t0)]); }
+      else { const id = +v; rows = gives().filter(m => tier(m.id) === tier(id)).map(m => [nm(m.id) + '★', chance(m, id, t0)]); }
+      const G4 = [['✅ 확정 (2시간 안에)', r => r >= 0.995, '#15803d'], ['🟡 해볼 만함 (40% 이상)', r => r >= 0.4 && r < 0.995, '#a16207'], ['🟠 낮음', r => r > 0.005 && r < 0.4, '#c2410c'], ['❌ 안 됨 (0%)', r => r <= 0.005, '#9ca3af']];
+      out.innerHTML = `<div style="font-size:12px;color:#666;margin-bottom:4px">${give ? '이 포켓몬을 주고 받을 수 있는 이로치' : '이 이로치를 받으려면 줄 만한 내 포켓몬 (확정이면 아래쪽일수록 덜 아까워)'}</div>` + (rows.length ? G4.map(([t, f, c]) => { const a = rows.filter(r => f(r[1])); if (!a.length) return ''; if (c !== '#15803d') a.sort((x, y) => y[1] - x[1]); return `<div style="margin:6px 0"><b style="color:${c}">${t}</b> <span style="color:#888;font-size:11px">${a.length}마리</span><br>${a.map(r => c === '#a16207' || c === '#c2410c' ? `${r[0]} <b>${Math.round(r[1] * 100)}%</b>` : r[0]).join(' · ')}</div>`; }).join('') : '<div>같은 희귀도에 해당하는 포켓몬이 없어</div>');
+    };
+    const refresh = () => { try { drawTime(); fill(); } catch (e) { q('#mkout').textContent = '❌ ' + String(e).slice(0, 80); } };
+    q('#mkre').onclick = refresh; q('#mkside').onchange = fill; q('#mkmon').onchange = calc; q('#mkwhen').onchange = calc;
+    window.__mkRefresh = refresh; refresh();
+  })();
+
   // ===== 탭 UI =====
   (() => {
     const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
     if (!host || host.querySelector('.pctabs')) return;
-    const secs = [['secDY', '📅 오늘'], ['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트'], ['secSL', '🎰 슬롯'], ['secTW', '🗼 타워'], ['secLV', '📈 렙업'], ['secSQ', '🎲 순번']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
+    const secs = [['secDY', '📅 오늘'], ['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트'], ['secSL', '🎰 슬롯'], ['secTW', '🗼 타워'], ['secLV', '📈 렙업'], ['secSQ', '🎲 순번'], ['secMK', '🔁 교환']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
     const keep = new Set(ROOT === document ? [] : [...host.children].slice(0, 3));
     const el = document.createElement('div'); el.id = 'secEL';
-    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV|DY|SQ)$/.test(c.id)).forEach(c => el.appendChild(c));
+    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV|DY|SQ|MK)$/.test(c.id)).forEach(c => el.appendChild(c));
     const bar = document.createElement('div'); bar.className = 'pctabs';
     if (window.__pc100 === undefined) window.__pc100 = true;  // 기본: 항상 Lv100으로 계산
     bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:1 1 30%;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button><button id="pcreset" title="입력한 팀·결과·뺀 포켓몬·기술 잠금을 전부 비우기" style="flex:1 1 30%">🧹 초기화</button><button id="pc100" title="사탕공장·포켓블록 보스·지하탐사 계산(시뮬·추천·뭘 더 키우면)에서 Lv100 미만 포켓몬을 Lv100으로 치고 계산. 엘리트·리그는 아래 \'레벨100\' 체크로 따로 정해" style="flex:1 1 100%">📈 Lv100 가정: 켬 (사탕공장·블록보스·지하)</button>`;
-    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY,#secSQ');
+    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY,#secSQ,#secMK');
     host.insertBefore(bar, first); host.insertBefore(el, first);
     const style = document.createElement('style');
     style.textContent = `
       .pctabs{display:flex;flex-wrap:wrap;gap:4px;position:sticky;top:${ROOT === document ? 0 : -12}px;background:#fff;padding:6px 0;margin:6px 0;z-index:5}
       .pctabs button{flex:1 1 30%;min-width:0;border:1px solid #c9d2f5;background:#f3f5ff;border-radius:8px;padding:8px 2px;font-weight:700;cursor:pointer;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .pctabs button.on{background:#4a6cf7;color:#fff;border-color:#4a6cf7}
-      #secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY,#secSQ{margin-top:4px!important}
+      #secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY,#secSQ,#secMK{margin-top:4px!important}
       #pcsim button,#stepSim button{border-radius:8px;border:1px solid #ccd3e6;background:#fff;padding:5px 10px;cursor:pointer;min-height:34px;font-size:13px}
       #pcsim select,#pcsim input:not([type=checkbox]){border:1px solid #ccd3e6;border-radius:6px;padding:4px 6px;min-height:34px;font-size:13px;background:#fff}
       #pcsim #pcrun,#run,#pcrec,#ugrec,#cdrec,#blrec{background:#4a6cf7!important;color:#fff!important;border:0!important;font-weight:700}
@@ -2468,7 +2543,7 @@
       if (b.id === 'pcreset') { if (confirmReset()) doReset(); return; }
       if (b.id === 'pc100') { window.__pc100 = !window.__pc100; b.textContent = '📈 Lv100 가정: ' + (window.__pc100 ? '켬 (사탕공장·블록보스·지하)' : '끔'); b.style.background = window.__pc100 ? '#dcfce7' : ''; return; }
       if (b.id === 'pcstop') { window.__pcStop = true; b.textContent = '⏹ 중지 중…'; setTimeout(() => { b.textContent = '⏹ 중지'; }, 1500); return; }
-      if (b.dataset.s) show(b.dataset.s);
+      if (b.dataset.s) { show(b.dataset.s); if (b.dataset.s === 'secMK' && window.__mkRefresh) window.__mkRefresh(); }
     };
     show(host.querySelector('#secDY') ? 'secDY' : 'secEL');
   })();
