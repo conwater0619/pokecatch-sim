@@ -2279,7 +2279,12 @@ function setup() {
     w.innerHTML = `<b>🔁 교환 · 마켓 분위기</b> <button id="mkre" style="font-size:12px">새로고침</button>
       <div style="font-size:11px;color:#666;margin:4px 0">분위기는 1시간마다 바뀌고 모두에게 똑같아. 북적·러시일수록 네 이로치 제안을 더 자주 살펴봐.</div>
       <div id="mktime" style="font-size:13px"></div>
-      <div style="margin:10px 0 4px;font-weight:700">✨ 이로치 교환 성사 확률</div>
+      <div style="margin:12px 0 4px;font-weight:700">🧮 교환 계산기 <span style="font-weight:400;font-size:11px;color:#666">전 지방 이로치 보너스 골고루 채우기</span></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button id="mkplan" style="font-weight:700">지금 분위기로 계산</button>
+        <select id="mkmin"><option value="0.6">성사 60% 이상만</option><option value="0.4" selected>성사 40% 이상만</option><option value="0.15">성사 15% 이상도</option></select>
+        <label style="font-size:12px"><input type="checkbox" id="mkone" checked> 한 마리뿐인 이로치도 쓰기</label></div>
+      <div id="mkplanout" style="font-size:13px;margin-top:6px"></div>
+      <div style="margin:14px 0 4px;font-weight:700">✨ 이로치 교환 성사 확률</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap"><select id="mkside"><option value="give">내가 줄 포켓몬 고르기</option><option value="want">받고 싶은 포켓몬 고르기</option></select>
         <select id="mkmon" style="flex:1;min-width:0"></select><select id="mkwhen"></select></div>
       <div id="mkout" style="font-size:13px;margin-top:6px"></div>
@@ -2337,6 +2342,75 @@ function setup() {
       const G4 = [['✅ 확정 (2시간 안에)', r => r >= 0.995, '#15803d'], ['🟡 해볼 만함 (40% 이상)', r => r >= 0.4 && r < 0.995, '#a16207'], ['🟠 낮음', r => r > 0.005 && r < 0.4, '#c2410c'], ['❌ 안 됨 (0%)', r => r <= 0.005, '#9ca3af']];
       out.innerHTML = `<div style="font-size:12px;color:#666;margin-bottom:4px">${give ? '이 포켓몬을 주고 받을 수 있는 이로치' : '이 이로치를 받으려면 줄 만한 내 포켓몬 (확정이면 아래쪽일수록 덜 아까워)'}</div>` + (rows.length ? G4.map(([t, f, c]) => { const a = rows.filter(r => f(r[1])); if (!a.length) return ''; if (c !== '#15803d') a.sort((x, y) => y[1] - x[1]); return `<div style="margin:6px 0"><b style="color:${c}">${t}</b> <span style="color:#888;font-size:11px">${a.length}마리</span><br>${a.map(r => c === '#a16207' || c === '#c2410c' ? `${r[0]} <b>${Math.round(r[1] * 100)}%</b>` : r[0]).join(' · ')}</div>`; }).join('') : '<div>같은 희귀도에 해당하는 포켓몬이 없어</div>');
     };
+    // ===== 교환 계산기: 보너스가 낮은 지방부터 골고루 채우는 교환 짝 =====
+    // 이로치 도감 보너스는 등록 기록으로 세서, 교환으로 보내도 줄지 않음 (받은 순간 등록)
+    const RN = { kanto: '관동', johto: '성도', hoenn: '호연', sinnoh: '신오', unova: '하나', kalos: '칼로스' };
+    const NOSH = new Set(((A.CONFIG.ONLINE_TRADE || {}).NO_SHINY || []).map(Number));
+    const planCalc = () => {
+      const now = Date.now(), minP = +q('#mkmin').value, useOne = q('#mkone').checked, EVO = A.EVOLUTIONS || {};
+      const base = id => { try { return A.FORMS && A.FORMS.baseOf ? (A.FORMS.baseOf(id) ?? id) : id; } catch (e) { return id; } };
+      const reg = {}, need = new Map();
+      for (const r of REGS) { try { const d = G.shinyDex(r); if (!d || !d.ids || !d.ids.length) continue; reg[r] = { r, n: d.ids.filter(id => G.shinyGot(id)).length, all: d.ids.length, steps: d.steps || 10, per: d.per || 0.02 }; for (const id of d.ids) if (!G.shinyGot(id)) need.set(id, r); } catch (e) {} }
+      const stepOf = x => Math.min(x.steps, Math.floor(x.n * x.steps / x.all)), leftOf = x => { const s = stepOf(x); return s >= x.steps ? 0 : Math.ceil((s + 1) * x.all / x.steps) - x.n; };
+      // 걸어 둔 교환, 팀·즐겨찾기·랭크·포록 먹인 포켓몬은 내보내지 않음
+      const busy = new Set([...(S.team || []), ...((S.teamSets && S.teamSets.list) || []).flatMap(t => t || []), ...Object.values(S.eventTeams || {}).flatMap(t => t || [])]);
+      const posted = [S.tradeOut, ...(S.worldOuts || [])].filter(Boolean), asked = new Set(posted.flatMap(o => [o.want, o.want_id, o.wantId, o.wants]).flat().map(Number).filter(Boolean));
+      const mine = [...S.mons, ...((S.pension && S.pension.mons) || []).map(x => x.mon)].filter(m => m && m.shiny), cnt = {};
+      for (const m of mine) cnt[m.id] = (cnt[m.id] || 0) + 1;
+      // 가진 이로치를 진화시키면 채워지는 칸은 교환 대상에서 뺌
+      const evo = [], evoSet = new Set(), prev = {}, keep = {};
+      for (const [f, a] of Object.entries(EVO)) for (const e of a) if (prev[e.to] == null) prev[e.to] = +f;
+      for (const id of need.keys()) for (let c = id, p = prev[id], i = 0; p != null && i < 3; c = p, p = prev[p], i++) if (cnt[p]) { evoSet.add(id); evo.push([p, id]); (keep[p] = keep[p] || new Set()).add(c); break; }  // 가장 가까운 전 단계
+      const canGive = m => { if (busy.has(m.uid) || m.fav || (m.rank || 0) > 0 || m.taste || NOSH.has(+m.id)) return false; const d = G.DEX[m.id]; if (!d || d.mega || d.legendary || d.mythical || !(tier(m.id) <= 2) || !okT(m.id)) return false; try { if (G.tradeBlock && G.tradeBlock(m)) return false; } catch (e) {} return true; };
+      const own = { ...cnt }, spare = () => Object.fromEntries(Object.entries(cnt).map(([k, v]) => [k, v - (keep[k] ? keep[k].size : 0)])), left = spare(), usedG = new Set(), usedW = new Set();
+      const gv = S.mons.filter(m => m.shiny && canGive(m)), wantAll = [...need.keys()].filter(id => !evoSet.has(id) && !asked.has(id) && tier(id) <= 2 && okT(id) && !NOSH.has(id));
+      // 받아서 진화까지 시키면 채워지는 칸 수
+      const worth = (id, d = 0) => (need.has(id) && !usedW.has(id) && !evoSet.has(id) ? 1 : 0) + (d < 3 ? Math.max(0, ...(EVO[id] || []).map(e => worth(+e.to, d + 1))) : 0);
+      const path = id => { const o = []; let c = id; for (let i = 0; i < 3 && c; i++) { const b = (EVO[c] || []).map(e => [worth(+e.to, 1), +e.to]).sort((a, z) => z[0] - a[0])[0]; if (!b || !b[0]) break; c = b[1]; if (need.has(c) && !evoSet.has(c) && !usedW.has(c)) o.push(c); } return o; };
+      const memo = new Map(), pr = (m, id) => { const k = m.id + '|' + m.level + '|' + id; let v = memo.get(k); if (v === undefined) { try { v = chance(m, id, now); } catch (e) { v = 0; } memo.set(k, v); } return v; };
+      const cost = m => (own[m.id] > 1 ? 0 : 1000) + (m.level || 1) + WT.monScore(m);  // 겹치는 것 → 레벨 낮은 것 → 인기 낮은 것 순으로 아낌없이
+      const bestGive = id => { let b = null; for (const m of gv) { if (usedG.has(m.uid) || tier(m.id) !== tier(id) || base(m.id) === base(id) || left[m.id] < 1 || (!useOne && own[m.id] < 2)) continue; const p = pr(m, id); if (p < minP) continue; const pb = Math.round(p * 20), c = cost(m); if (!b || pb > b.pb || (pb === b.pb && c < b.c)) b = { m, p, pb, c }; } return b; };
+      // 하루에 등급별로 받을 수 있는 이로치 수 (이미 걸어 둔 것 빼고)
+      const capOf = t => { const s = gv.find(m => tier(m.id) === t); if (!s || !WT.shinyLeft) return 1 / 0; try { const v = WT.shinyLeft(s.id); return Number.isFinite(v) ? Math.max(0, v - posted.filter(o => o.mon && o.mon.shiny && tier(o.mon.id) === t).length) : 1 / 0; } catch (e) { return 1 / 0; } };
+      const caps = [0, 1, 2].map(capOf);
+      const pick = (tiers, sim) => {
+        const order = Object.values(sim).filter(x => stepOf(x) < x.steps).sort((a, z) => stepOf(a) - stepOf(z) || leftOf(a) - leftOf(z) || a.n / a.all - z.n / z.all);
+        for (const x of order) {
+          let b = null;
+          for (const id of wantAll) { if (usedW.has(id) || need.get(id) !== x.r || !tiers.includes(tier(id))) continue; const g = bestGive(id); if (!g) continue; const w = worth(id), sc = w * g.p; if (!b || sc > b.sc + 1e-6 || (sc > b.sc - 1e-6 && g.c < b.g.c)) b = { id, g, w, sc }; }
+          if (b) {
+            const ev = path(b.id); usedG.add(b.g.m.uid); usedW.add(b.id); ev.forEach(i => usedW.add(i));
+            const one = own[b.g.m.id] < 2; left[b.g.m.id]--; own[b.g.m.id]--;
+            for (const i of [b.id, ...ev]) { const s = sim[need.get(i)]; if (s) s.n++; }
+            // 앞으로 12시간 안에 분위기가 더 좋은 때가 있으면 같이 알려줌
+            let bt = 0, bp = b.g.p; const h0 = Math.floor(now / HR) * HR; for (let i = 1; i <= 12; i++) { const p = chance(b.g.m, b.id, h0 + i * HR + 6e4); if (p > bp + 0.1) { bp = p; bt = h0 + i * HR; } }
+            return { ...b, r: x.r, ev, one, bt, bp };
+          }
+        }
+        return null;
+      };
+      const simNew = () => Object.fromEntries(Object.entries(reg).map(([k, v]) => [k, { ...v }]));
+      const run = (tiers, n, capped) => { const sim = simNew(), out = [], c = caps.slice(); for (let i = 0; i < n; i++) { const p = pick(capped ? tiers.filter(t => c[t] > 0) : tiers, sim); if (!p) break; c[tier(p.id)]--; out.push(p); } return out; };
+      const reset = () => { usedG.clear(); usedW.clear(); Object.assign(left, spare()); Object.assign(own, cnt); };
+      const slots = Math.max(0, (W.SHINY_OFFERS || W.OFFERS || 3) - posted.length);
+      const top = run([0, 1, 2], W.SHINY_OFFERS || W.OFFERS || 3, true); reset();
+      const per = [0, 1, 2].map(t => { const o = run([t], 6); reset(); return o; });
+      return { reg: Object.values(reg).map(x => ({ ...x, step: stepOf(x), left: leftOf(x) })), top, per, caps, evo, need, slots, gives: gv.length, wants: wantAll };
+    };
+    const planDraw = () => {
+      const out = q('#mkplanout'); let P; try { P = planCalc(); } catch (e) { out.textContent = '❌ ' + String(e).slice(0, 100); return; }
+      const lv = WT.moodLevel(Date.now()), md = MOOD[lv] || MOOD[1], d = new Date(), pc = p => Math.round(p * 100) + '%';
+      const row = x => `<div style="border-top:1px solid #f3e8c0;padding:5px 0"><b>${nm(x.g.m.id)}★</b> <span style="font-size:11px;color:#888">L${x.g.m.level}${x.one ? ' · 한 마리뿐' : ' · 겹침'}</span> → <b style="color:#4338ca">${nm(x.id)}★</b> <span style="font-size:11px;color:#666">${RN[x.r]}</span> <b style="color:${x.g.p >= 0.995 ? '#15803d' : x.g.p >= 0.4 ? '#a16207' : '#c2410c'}">${pc(x.g.p)}</b>${x.ev.length ? `<br><span style="font-size:11px;color:#15803d">받아서 ${x.ev.map(i => nm(i)).join(' → ')}까지 진화하면 ${1 + x.ev.length}칸</span>` : ''}${x.bt ? `<br><span style="font-size:11px;color:#92400e">⏰ ${hh(x.bt)}에 걸면 ${pc(x.bp)}</span>` : ''}</div>`;
+      const regs = P.reg.slice().sort((a, b) => a.step - b.step || a.left - b.left);
+      out.innerHTML = `<div style="font-size:12px;color:#666">${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')} 계산 · 분위기 <b style="background:${md[1]};color:${md[2]};border-radius:6px;padding:0 6px">${md[0]}</b></div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0">${regs.map((x, i) => `<div style="background:#fff;border:1px solid ${i ? '#eee' : '#f59e0b'};border-radius:8px;padding:4px 6px;font-size:12px"><b>${RN[x.r]}</b> +${Math.round(x.step * x.per * 100)}%<br><span style="color:#666;font-size:11px">${x.n}/${x.all}${x.left ? ` · 다음까지 ${x.left}` : ' · 최대'}</span></div>`).join('')}</div>
+        <div style="background:#fff;border:2px solid #4a6cf7;border-radius:8px;padding:6px 8px;margin:8px 0"><b>👉 먼저 걸 ${P.top.length || 3}마리</b>${P.slots < P.top.length ? ` <span style="font-size:11px;color:#c2410c">지금 빈 자리 ${P.slots}칸</span>` : ''}${P.top.length ? P.top.map(row).join('') : '<div>조건에 맞는 교환이 없어. 성사 확률 기준을 낮춰 봐.</div>'}</div>` +
+        [0, 1, 2].map(t => { const no = regs.filter(x => x.left && !P.wants.some(id => tier(id) === t && P.need.get(id) === x.r)).map(x => RN[x.r]); return `<div style="margin-top:8px"><b>${TN[t]}</b> <span style="font-size:11px;color:#888">남은 칸 ${P.wants.filter(id => tier(id) === t).length}${Number.isFinite(P.caps[t]) ? ` · 오늘 ${P.caps[t]}번 더 가능` : ''}</span>${P.per[t].length ? P.per[t].map(row).join('') : '<div style="color:#888">맞는 교환이 없어</div>'}${no.length ? `<div style="font-size:11px;color:#888">교환으로 채울 칸 없음: ${no.join(', ')}</div>` : ''}</div>`; }).join('') +
+        (P.evo.length ? `<details style="margin-top:8px"><summary><b>🌱 교환 말고 진화로 채울 칸 ${P.evo.length}</b></summary><div style="font-size:12px">${REGS.map(r => { const a = P.evo.filter(([, to]) => P.need.get(to) === r); return a.length ? `<div style="margin-top:4px"><b>${RN[r]}</b> ${a.map(([f, to]) => `${nm(f)}★→${nm(to)}`).join(' · ')}</div>` : ''; }).join('')}</div></details>` : '') +
+        `<div style="font-size:11px;color:#666;margin-top:6px">보너스가 제일 낮은 지방부터, 같으면 다음 단계까지 적게 남은 지방부터 채워. 이로치 도감 보너스는 한 번 등록되면 교환으로 보내도 안 줄어. 팀·즐겨찾기·랭크 올린 것·포록 먹인 것·키우미집에 있는 것, 진화시켜서 칸을 채울 것은 내보내지 않아.</div>`;
+    };
+    q('#mkplan').onclick = () => { q('#mkplanout').textContent = '⏳ 계산 중…'; setTimeout(planDraw, 30); };
+    q('#mkmin').onchange = q('#mkone').onchange = () => { if (q('#mkplanout').innerHTML) planDraw(); };
     const refresh = () => { try { drawTime(); fill(); } catch (e) { q('#mkout').textContent = '❌ ' + String(e).slice(0, 80); } };
     q('#mkre').onclick = refresh; q('#mkside').onchange = fill; q('#mkmon').onchange = calc; q('#mkwhen').onchange = calc;
     window.__mkRefresh = refresh; refresh();
