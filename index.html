@@ -2355,14 +2355,14 @@ function setup() {
       // 걸어 둔 교환, 팀·즐겨찾기·랭크·포록 먹인 포켓몬은 내보내지 않음
       const busy = new Set([...(S.team || []), ...((S.teamSets && S.teamSets.list) || []).flatMap(t => t || []), ...Object.values(S.eventTeams || {}).flatMap(t => t || [])]);
       const posted = [S.tradeOut, ...(S.worldOuts || [])].filter(Boolean), asked = new Set(posted.flatMap(o => [o.want, o.want_id, o.wantId, o.wants]).flat().map(Number).filter(Boolean));
-      const mine = [...S.mons, ...((S.pension && S.pension.mons) || []).map(x => x.mon)].filter(m => m && m.shiny), cnt = {};
-      for (const m of mine) cnt[m.id] = (cnt[m.id] || 0) + 1;
+      const mine = [...S.mons, ...((S.pension && S.pension.mons) || []).map(x => x.mon)].filter(m => m && m.shiny), cnt = {}, raw = {};  // cnt: 전부, raw: 랭크 안 올린 것만 (교환·진화는 이것만 씀)
+      for (const m of mine) { cnt[m.id] = (cnt[m.id] || 0) + 1; if (!(m.rank > 0)) raw[m.id] = (raw[m.id] || 0) + 1; }
       // 가진 이로치를 진화시키면 채워지는 칸은 교환 대상에서 뺌
       const evo = [], evoSet = new Set(), prev = {}, keep = {};
       for (const [f, a] of Object.entries(EVO)) for (const e of a) if (prev[e.to] == null) prev[e.to] = +f;
-      for (const id of need.keys()) for (let c = id, p = prev[id], i = 0; p != null && i < 3; c = p, p = prev[p], i++) if (cnt[p]) { evoSet.add(id); evo.push([p, id]); (keep[p] = keep[p] || new Set()).add(c); break; }  // 가장 가까운 전 단계
+      for (const id of need.keys()) for (let c = id, p = prev[id], i = 0; p != null && i < 3; c = p, p = prev[p], i++) if (raw[p]) { evoSet.add(id); evo.push([p, id]); (keep[p] = keep[p] || new Set()).add(c); break; }  // 가장 가까운 전 단계
       const canGive = m => { if (busy.has(m.uid) || m.fav || (m.rank || 0) > 0 || m.taste || NOSH.has(+m.id)) return false; const d = G.DEX[m.id]; if (!d || d.mega || d.legendary || d.mythical || !(tier(m.id) <= 2) || !okT(m.id)) return false; try { if (G.tradeBlock && G.tradeBlock(m)) return false; } catch (e) {} return true; };
-      const own = { ...cnt }, spare = () => Object.fromEntries(Object.entries(cnt).map(([k, v]) => [k, v - (keep[k] ? keep[k].size : 0)])), left = spare(), usedG = new Set(), usedW = new Set();
+      const own = { ...cnt }, spare = () => Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v - (keep[k] ? keep[k].size : 0)])), left = spare(), usedG = new Set(), usedW = new Set();
       const gv = S.mons.filter(m => m.shiny && canGive(m)), wantAll = [...need.keys()].filter(id => !evoSet.has(id) && !asked.has(id) && tier(id) <= 2 && okT(id) && !NOSH.has(id));
       // 받아서 진화까지 시키면 채워지는 칸 수
       const worth = (id, d = 0) => (need.has(id) && !usedW.has(id) && !evoSet.has(id) ? 1 : 0) + (d < 3 ? Math.max(0, ...(EVO[id] || []).map(e => worth(+e.to, d + 1))) : 0);
