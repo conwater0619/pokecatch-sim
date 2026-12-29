@@ -668,18 +668,25 @@ function setup() {
         const u = sv.under || {}; const day = U.dayKey ? U.dayKey() : u.day;
         if (u.day === day) Object.assign(out, u.used || {});
         for (const sl of (u.slots || [])) for (const m of (sl && sl.mons) || []) if (m && m.uid) out[m.uid] = 1;
+        const fl = sv.fl || {}; if (fl.day === day) for (const k of Object.keys(fl.used || {})) out[k] = 1;  // 동행·레이드 등에서 오늘 빌려 쓴 친구 포켓몬
       } catch (e) {}
       for (const uid of (window.__ugPlanned || [])) out[uid] = 1;
       return out;
     };
+    // 🚫 아껴 둘 포켓몬: 이 브라우저에 따로 저장 (게임 세이브는 안 건드림)
+    const EXKEY = 'pcsim-ugskip';
+    let exMem = null; try { exMem = JSON.parse(localStorage.getItem(EXKEY) || '[]'); } catch (e) {} if (!Array.isArray(exMem)) exMem = [];
+    const exList = () => exMem.slice();
+    const exSave = a => { exMem = [...new Set(a)]; try { if (window.__pcSetOwn) window.__pcSetOwn(EXKEY, JSON.stringify(exMem)); } catch (e) {} };
+    const exMap = () => Object.fromEntries(exList().map(u => [u, 1]));
     // 같은 주사위 묶음(시드)으로 모든 조합을 비교 — 운 차이가 빠지고 팀 실력 차이만 남음 (게임 simulate의 4번째 인자 = 주사위 키)
     const UGSEED = i => 'pcsim|ug|' + i;
     const strong = m => { const o = clone(m), d = G.DEX[o.id] || {}; return (o.rank || 0) * 1000 + Object.values(d.stats || {}).reduce((x, y) => x + y, 0) + o.level; };
-    const runMany = async (mons, key, start, n) => {
+    const runMany = async (mons, key, start, n, off = 0) => {
       const th = U.themeOf(key), fl = [];
       for (let i = 0; i < n; i++) {
         if (window.__pcStop && fl.length) break;
-        let r = null; try { r = await U.simulate(mons.map(clone), th, start, UGSEED(i)); } catch (e) {}
+        let r = null; try { r = await U.simulate(mons.map(clone), th, start, UGSEED(off + i)); } catch (e) {}
         fl.push(r && r.floors ? r.floors : 0);
         await new Promise(res => setTimeout(res, 0));
       }
@@ -713,7 +720,7 @@ function setup() {
       const say = t => { q('#ugmsg').textContent = t; };
       say('⏳ 후보 고르는 중…');
       const fixed = qa('.ugm').map((x, i) => qa('.ugpin')[i].checked ? byLabel.get(x.value.trim()) : null).filter(Boolean);
-      const skip = q('#ugskip').checked ? usedToday() : {};
+      const skip = { ...(q('#ugskip').checked ? usedToday() : {}), ...exMap() };
       // 테마 타입 대표 포켓몬 상대로 게임 자체 화력 점수 계산
       const reps = [];
       for (const ty of th.types || []) {
@@ -788,9 +795,22 @@ function setup() {
       box.style.cssText = 'margin:8px 0;padding:6px;border:1px dashed #9fd3ab;border-radius:8px';
       box.innerHTML = `<b>🗺 지하 칸 한 번에 짜기</b> <span style="font-size:11px;color:#666">짤 칸만 체크해 (탐사 중인 칸은 자동으로 빠져) — 칸마다 겹치지 않게 3마리씩 고르고, 시작층까지 추천해</span>
         <div id="ug4slots" style="font-size:13px;margin:4px 0"></div>
-        <div style="margin:4px 0"><select id="ug4q"><option value="8">빠르게</option><option value="11" selected>보통</option><option value="14">꼼꼼히</option></select> <select id="ug4n" title="시작층 추천 방법"><option value="0" selected>시작층: 평균표로 추천 (빠름)</option><option value="10">내 팀으로 시작층마다 10번</option><option value="20">내 팀으로 20번</option></select> <label style="font-size:12px;white-space:nowrap"><input type="checkbox" id="ug4fr" checked> 🤝 친구 포켓몬도 넣기</label> <label style="font-size:12px;white-space:nowrap"><input type="number" id="ug4min" value="310" min="0" max="1000" style="width:58px">층 못 넘으면 보류</label> <button id="ug4run">체크한 칸 짜기</button> <button id="ug4tab">도달층별 시작층 표</button> <span id="ug4msg" style="font-size:12px"></span></div>
+        <div style="margin:4px 0"><select id="ug4q"><option value="8">빠르게</option><option value="11" selected>보통</option><option value="14">꼼꼼히</option></select> <select id="ug4n" title="시작층 추천 방법"><option value="0" selected>시작층: 평균표로 추천 (빠름)</option><option value="10">내 팀으로 시작층마다 10번</option><option value="20">내 팀으로 20번</option></select> <label style="font-size:12px;white-space:nowrap"><input type="checkbox" id="ug4fr" checked> 🤝 친구 포켓몬도 넣기</label> <label style="font-size:12px;white-space:nowrap"><input type="number" id="ug4min" value="310" min="0" max="1000" style="width:58px">층 못 넘으면 보류</label> <select id="ug4v" title="다 짠 팀을 새 주사위로 몇 번 돌려서 확인할지"><option value="8">확인 8번</option><option value="30" selected>확인 30번</option><option value="100">확인 100번 (정밀)</option></select> <button id="ug4run">체크한 칸 짜기</button> <button id="ug4tab">도달층별 시작층 표</button> <span id="ug4msg" style="font-size:12px"></span></div>
+        <details id="ug4cond" style="font-size:12px;margin:4px 0"><summary>⚙️ 조건 · 🚫 아껴 둘 포켓몬 <span id="ug4exn"></span></summary>
+          <div style="margin:4px 0"><label><input type="checkbox" id="ug4noleg"> 내 전설·환상 빼기</label> <label><input type="checkbox" id="ug4shiny"> 내 이로치만</label> <label>내 랭크 <select id="ug4minr"><option value="0">상관없음</option><option value="1">R1 이상</option><option value="3">R3 이상</option><option value="5">R5만</option></select></label></div>
+          <div style="display:flex;gap:4px"><input id="ug4exin" list="${DLID}" placeholder="아껴 둘 포켓몬 고르기" style="flex:1;min-width:0;font-size:14px"><button id="ug4exadd">빼 두기</button></div>
+          <div id="ug4exl" style="margin-top:4px"></div></details>
         <div id="ug4out"></div>`;
       q('#ugout').before(box);
+      const drawEx = () => {
+        const L = exList(); q('#ug4exn').textContent = L.length ? `(${L.length}마리 빼는 중)` : '';
+        q('#ug4exl').innerHTML = L.length ? L.map(u => { const m = own.find(x => x.uid === u) || FRIENDS.find(x => x.uid === u); const t = m ? (o => nm(o.id) + (o.shiny ? '★' : '') + ' R' + (o.rank || 0) + (m.frName ? ' 🤝' : ''))(clone(m)) : (/^pcguest-/.test(u) ? '친구 포켓몬' : '지금 박스에 없는 포켓몬'); return `<button class="ug4exx" data-u="${String(u).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';')}" style="font-size:11px;margin:1px">${t} ✕</button>`; }).join('') + ' <button id="ug4exclr" style="font-size:11px">전부 풀기</button>' : '<span style="color:#666">빼 둔 포켓몬이 없어. 결과에 나온 포켓몬 옆 🚫를 눌러도 돼</span>';
+        qa('.ug4exx').forEach(b => b.onclick = () => { exSave(exList().filter(x => x !== b.dataset.u)); drawEx(); });
+        const c = q('#ug4exclr'); if (c) c.onclick = () => { exSave([]); drawEx(); };
+      };
+      q('#ug4exadd').onclick = () => { const m = byLabel.get(q('#ug4exin').value.trim()); if (!m) { q('#ug4msg').textContent = '❌ 목록에서 골라줘'; return; } exSave([...exList(), m.uid]); q('#ug4exin').value = ''; q('#ug4msg').textContent = ''; drawEx(); };
+      try { loadFriends(); } catch (e) {}
+      drawEx();
       const repsOf = key => {
         const th = U.themeOf(key), reps = [];
         for (const ty of th.types || []) {
@@ -821,7 +841,7 @@ function setup() {
       const drawPlanned = () => {
         let el = q('#ug4pl'); if (!el) { el = document.createElement('div'); el.id = 'ug4pl'; el.style.cssText = 'font-size:11px;color:#666;margin:2px 0'; q('#ug4slots').after(el); }
         const ids = window.__ugPlanned || [];
-        el.innerHTML = ids.length ? `🚫 오늘 짠 팀이라 빼고 짜는 포켓몬 ${ids.length}마리: ${ids.map(u => { const m = own.find(x => x.uid === u); if (!m) return ''; const o = clone(m); return nm(o.id) + (o.shiny ? '★' : ''); }).filter(Boolean).join(', ')} <button id="ug4plclr" style="font-size:11px">목록 비우기</button>` : '';
+        el.innerHTML = ids.length ? `🚫 오늘 짠 팀이라 빼고 짜는 포켓몬 ${ids.length}마리: ${ids.map(u => { const m = own.find(x => x.uid === u) || FRIENDS.find(x => x.uid === u); if (!m) return ''; const o = clone(m); return nm(o.id) + (o.shiny ? '★' : '') + (m.frName ? '🤝' : ''); }).filter(Boolean).join(', ')} <button id="ug4plclr" style="font-size:11px">목록 비우기</button>` : '';
         const c = q('#ug4plclr'); if (c) c.onclick = () => { window.__ugPlanned = []; drawPlanned(); };
       };
       drawPlanned();
@@ -861,18 +881,23 @@ function setup() {
         const PN = +q('#ug4q').value;
         const dk = (() => { try { return U.dayKey(); } catch (e) { return ''; } })();
         if (window.__ugPlannedDay !== dk) { window.__ugPlanned = []; window.__ugPlannedDay = dk; }
-        const skip = q('#ugskip').checked ? usedToday() : {};
+        const skip = { ...(q('#ugskip').checked ? usedToday() : {}), ...exMap() };
         const best = new Map();
-        for (const m of [...own, ...GUESTS]) { if (skip[m.uid]) continue; const o = clone(m), k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level; const c = best.get(o.id); if (!c || k > c.k) best.set(o.id, { m, k }); }
+        const noLeg = q('#ug4noleg').checked, shOnly = q('#ug4shiny').checked, minR = +q('#ug4minr').value || 0;
+        const condOk = m => { if (isGuest(m)) return true; const o = clone(m), d = G.DEX[o.id] || {}, b = d.base != null && G.DEX[d.base] || {}; return !(noLeg && (d.legendary || d.mythical || b.legendary || b.mythical || G.tierIndex(o.id) >= 3 && !d.mega)) && !(shOnly && !o.shiny) && (o.rank || 0) >= minR; };
+        for (const m of [...own, ...GUESTS]) { if (skip[m.uid] || !condOk(m)) continue; const o = clone(m), k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level; const c = best.get(o.id); if (!c || k > c.k) best.set(o.id, { m, k }); }
         { const firsts = new Set([...best.values()].map(x => x.m)), sec = new Map();
-          for (const m of own) { if (skip[m.uid] || firsts.has(m)) continue; const o = clone(m); if ((o.rank || 0) < 3) continue; const k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level, c = sec.get(o.id); if (!c || k > c.k) sec.set(o.id, { m, k }); }
+          for (const m of own) { if (skip[m.uid] || firsts.has(m) || !condOk(m)) continue; const o = clone(m); if ((o.rank || 0) < 3) continue; const k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level, c = sec.get(o.id); if (!c || k > c.k) sec.set(o.id, { m, k }); }
           for (const [id, v] of sec) best.set(id + '#2', v); }
         // 친구 포켓몬: 오늘 이미 빌린 건 빼고, 같은 종은 센 순서로 2마리까지만 후보로
         let frTxt = '';
         if (q('#ug4fr').checked) {
-          const inf = loadFriends(), per = {}; let sentF = {}; try { sentF = usedToday(); } catch (e) {}
-          for (const g of FRIENDS.slice().sort((a, b) => (b.rank || 0) - (a.rank || 0) || (b.taste ? 1 : 0) - (a.taste ? 1 : 0) || b.level - a.level)) { if (sentF[g.frKey] || sentF[g.uid]) continue; if ((per[g.id] = (per[g.id] || 0) + 1) > 2) continue; best.set(g.uid, { m: g, k: 0 }); }
-          frTxt = inf.n ? `🤝 친구 ${inf.people}명의 포켓몬 ${inf.n}마리 중에서 골랐어${inf.at ? ` (목록: ${hhmm(inf.at)} 기준)` : ''}` : '🤝 친구 목록이 이 브라우저에 없어서 내 포켓몬만으로 짰어 (게임을 한 번 켜면 생겨)';
+          const inf = loadFriends(), per = {}, perF = {}; let sentF = {}; try { sentF = usedToday(); } catch (e) {}
+          // 게임 규칙: 친구 한 명한테서 하루 3마리까지, 그 지방 리그를 깨야 빌릴 수 있음
+          const pidOf = k => String(k).split(':').slice(0, 2).join(':'); for (const k of Object.keys(sentF)) if (k.startsWith('f:')) perF[pidOf(k)] = (perF[pidOf(k)] || 0) + 1;
+          const regOk = id => { try { const F2 = A.FORMS, b = F2 && F2.isMega && F2.isMega(id) ? F2.baseOf(id) : id, r = G.regionOfDex(b); return !!r && G.regionDone(r); } catch (e) { return true; } };
+          for (const g of FRIENDS.slice().sort((a, b) => (b.rank || 0) - (a.rank || 0) || (b.taste ? 1 : 0) - (a.taste ? 1 : 0) || b.level - a.level)) { if (sentF[g.frKey] || sentF[g.uid] || skip[g.uid] || !regOk(g.id) || (perF[pidOf(g.frKey)] || 0) >= 3 || (per[g.id] || 0) >= 2) continue; perF[pidOf(g.frKey)] = (perF[pidOf(g.frKey)] || 0) + 1; if ((per[g.id] = (per[g.id] || 0) + 1) > 2) continue; best.set(g.uid, { m: g, k: 0 }); }
+          frTxt = inf.n ? `🤝 친구 ${inf.people}명의 포켓몬 ${inf.n}마리 중 지금 빌릴 수 있는 ${[...best.values()].filter(x => x.m.frKey).length}마리까지 넣어서 골랐어${inf.at ? ` (목록: ${hhmm(inf.at)} 기준)` : ''}` : '🤝 친구 목록이 이 브라우저에 없어서 내 포켓몬만으로 짰어 (게임을 한 번 켜면 생겨)';
         }
         const cands = [...best.values()].map(x => x.m);
         // 테마별 화력 점수
@@ -899,7 +924,7 @@ function setup() {
             scoredBy[key].map(x => x.m).filter(m => m.frKey).slice(0, Math.ceil(PN / 2)).forEach(m => pool.push(m));
             GUESTS.forEach(g => { if (!pool.includes(g)) pool.push(g); });
             { let k = 0; for (const m of cands.filter(m => !m.frKey).sort((a, b) => strong(b) - strong(a))) { if (k >= 4) break; if (!pool.includes(m)) { pool.push(m); k++; } } }  // 상성 점수 밖의 단단한 고랭크도 후보로
-            const rec = window.__ugRecs()[key]; const rm = rec ? rec.uids.map(u => own.find(x => x.uid === u)).filter(m => m && !skip[m.uid]) : [];
+            const rec = window.__ugRecs()[key]; const rm = rec ? rec.uids.map(u => own.find(x => x.uid === u)).filter(m => m && !skip[m.uid] && condOk(m)) : [];
             rm.forEach(m => { if (!pool.includes(m)) pool.push(m); });
             pools[key] = pool;
             let team = []; for (const m of pool) { if (team.length >= 3) break; if (ok([...team, m])) team.push(m); }
@@ -991,14 +1016,18 @@ function setup() {
             // 시작층별 보상 비교
             const per = [];
             const NR = +((q('#ug4n') || {}).value || 0);
+            // 팀 고를 때 쓴 주사위(0~2번) 말고 새 주사위로 확인해야 운 좋은 팀이 부풀려지지 않음
+            const VN = +q('#ug4v').value || 8;
+            say(`📏 ${i + 1}번 칸 ${TK[key] || key} · 도달층 확인 (${VN}번)…`);
+            const reach = await runMany(team, key, ST(key), VN, 1000);
+            const goal = +(q('#ug4min').value || 0), sf = reach.fl.slice().sort((a, b) => a - b), at4 = p => sf[Math.min(sf.length - 1, Math.max(0, Math.round((sf.length - 1) * p)))];
+            const chk = { n: sf.length, avg: reach.avg, lo: at4(0.1), hi: at4(0.9), goal, p: goal ? sf.filter(f => f >= goal).length / sf.length : 1, st: ST(key) };
             if (!NR) {
-              say(`📏 ${i + 1}번 칸 ${TK[key] || key} · 도달층 확인 (8번)…`);
-              const reach = await runMany(team, key, ST(key), 8);
               for (const st0 of starts) { if (st0 >= reach.avg - 10) continue; const t = tabRow(st0, reach.avg); if (t) per.push({ start: st0, floors: reach.avg, money: t.money, geo: t.geo, gv: t.geo.reduce((a, n, k) => a + n * GW[k], 0), table: true }); }
               const want = starts.filter(x => x <= recStart(reach.avg)).pop() || 1;
               const bestG = per.find(x => x.start === want) || per[0];
               const bestM = per.slice().sort((a, b) => b.money - a.money)[0] || per[0];
-              plans.push({ key, i, team, per, bestG, bestM, reach: reach.avg, moved });
+              plans.push({ key, i, team, per, bestG, bestM, reach: reach.avg, moved, chk });
               continue;
             }
             for (const st0 of starts) {
@@ -1009,7 +1038,7 @@ function setup() {
             const okStarts = per.filter(p => p.floors > p.start + 10);
             const bestG = okStarts.slice().sort((a, b) => (b.gv - a.gv) || (b.money - a.money))[0] || per[0];
             const bestM = okStarts.slice().sort((a, b) => b.money - a.money)[0] || per[0];
-            plans.push({ key, i, team, per, bestG, bestM, moved });
+            plans.push({ key, i, team, per, bestG, bestM, moved, chk });
           }
         } finally { busy4 = false; }
         plans.sort((a, b) => a.i - b.i);
@@ -1019,10 +1048,12 @@ function setup() {
         const esc4 = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
         q('#ug4out').innerHTML = (frTxt ? `<div style="font-size:12px;color:#a21caf">${frTxt}</div>` : '') + plans.map((p, pi) => `<div style="border-top:1px solid #cde5d2;padding:6px 0">
           <b>${p.i + 1}번 칸 · ${TK[p.key] || p.key}</b>${p.moved ? ' <span style="font-size:11px;color:#7c3aed">🔄 다른 칸용으로 짠 팀이 여기서 더 나아서 바꿈</span>' : ''} → <b style="color:#15803d">${p.bestG.start}층에서 시작</b> <span style="font-size:12px;color:#666">(평균 ${Math.round(p.bestG.floors)}층 도달)</span> <button class="ug4use" data-i="${pi}">넣기</button><br>
-          <span style="font-size:13px">${p.team.map(m => { const o = clone(m); return `${nm(o.id)}${o.shiny ? '★' : ''} R${o.rank || 0}${m.frName ? ` <span style="color:#a21caf;font-size:12px">🤝${esc4(m.frName)}</span>` : ''}`; }).join(' · ')}</span>${(p.reach || p.bestG.floors) < +(q('#ug4min').value || 0) ? `<br><b style="color:#dc2626;font-size:12px">⏸ ${+q('#ug4min').value}층을 못 넘을 것 같아 — 보내지 말고 아껴 둬</b>` : ''}
+          <span style="font-size:13px">${p.team.map(m => { const o = clone(m); return `${nm(o.id)}${o.shiny ? '★' : ''} R${o.rank || 0}${m.frName ? ` <span style="color:#a21caf;font-size:12px">🤝${esc4(m.frName)}</span>` : ''}<button class="ug4no" data-u="${esc4(m.uid)}" title="아껴 두기 — 다음에 짤 때 빼기" style="font-size:10px;padding:0 3px;margin-left:2px">🚫</button>`; }).join(' · ')}</span>
+          <br><span style="font-size:12px;color:#444">🎲 새로 ${p.chk.n}번 돌려 보니 평균 ${Math.round(p.chk.avg)}층 · 보통 ${p.chk.lo}~${p.chk.hi}층${p.chk.goal ? ` · <b style="color:${p.chk.p >= 0.5 ? '#15803d' : '#dc2626'}">${p.chk.goal}층까지 갈 확률 ${Math.round(p.chk.p * 100)}%</b>` : ''} <span style="color:#888">(${p.chk.st}층 시작)</span></span>${p.chk.goal && p.chk.p < 0.5 ? `<br><b style="color:#dc2626;font-size:12px">⏸ ${p.chk.goal}층을 못 넘을 때가 더 많아 — 보내지 말고 아껴 둬</b>` : ''}
           <table style="width:100%;font-size:11px;border-collapse:collapse;margin-top:3px"><tr style="color:#666"><td>시작</td><td>도달</td><td>원석 (평균 개수)</td><td>돈</td></tr>${p.reach ? `<tr><td colspan="4" style="color:#888">평균표 기준 (내 팀 도달 ${Math.round(p.reach)}층 ≈ ${bucket(p.reach)}층 줄)</td></tr>` : ''}
           ${p.per.map(x => `<tr style="${x === p.bestG ? 'background:#e9fbe9;font-weight:700' : ''}"><td>${x.start}층</td><td>${Math.round(x.floors)}</td><td>${geoTxt(x.geo)}</td><td>${Math.round(x.money / 1e4)}만${x === p.bestM ? ' 💰' : ''}</td></tr>`).join('')}</table></div>`).join('')
           + `<div style="font-size:11px;color:#666;margin-top:4px">📏 평균표 규칙: 도달 240층 미만이면 1층 시작, 240층 이상이면 100층 시작 (50층도 거의 같음, 150층은 손해) · 초록 줄 = 원석 가치(아래 등급 3개 = 위 등급 1개로 환산)가 제일 큰 시작층 · 💰 = 돈이 제일 많은 시작층 · 시작층마다 고른 횟수만큼 돌린 평균이야 (5번이면 슈프림 원석 하나에 순위가 바뀔 수 있어서 20번 추천) · 시작층은 그 층 기록이 있어야 고를 수 있어</div>`;
+        qa('.ug4no').forEach(b => b.onclick = () => { exSave([...exList(), b.dataset.u]); drawEx(); b.disabled = true; b.textContent = '빼 둠'; });
         qa('.ug4use').forEach(b => b.onclick = () => {
           const p = plans[+b.dataset.i];
           qa('.ugm').forEach((x, k) => { x.value = p.team[k] ? label(p.team[k]) : ''; qa('.ugpin')[k].checked = false; });
