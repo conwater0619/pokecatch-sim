@@ -2685,28 +2685,103 @@
     window.__mkRefresh = refresh; refresh();
   })();
 
+  // ===== 🍡 포록 추천 =====
+  (() => {
+    const host = ROOT === document ? document.getElementById('stepSim') : ROOT, TS = A.TASTES;
+    if (!host || host.querySelector('#secPR') || !A.Adventure || !A.Adventure.counterValue) return;
+    const q = x => ROOT.querySelector(x);
+    const K = ['atk', 'def', 'spa', 'spd', 'spe'], KN = { atk: '공격', def: '방어', spa: '특공', spd: '특방', spe: '스피드' }, FV = { atk: '매운맛', def: '신맛', spa: '떫은맛', spd: '쓴맛', spe: '단맛' };
+    const half = TS && TS.finv ? TS.finv(((A.CONFIG.TASTES || {}).CAP || 0.2) / 2) : 9;
+    const w = document.createElement('div');
+    w.id = 'secPR'; w.style.cssText = 'margin-top:12px;padding:8px;background:#fff1f7;border-radius:8px';
+    w.innerHTML = `<b>🍡 포록 추천</b> <span style="font-size:11px;color:#666">뭘 올리고 뭘 내릴지 전투력으로 줄 세워</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><input id="prmon" list="${(document.getElementById('pcdl') || document.getElementById('mons') || {}).id || 'pcdl'}" placeholder="포켓몬 고르기" style="flex:1 1 100%;min-width:0;font-size:14px">
+        <select id="prfoe"><option value="all">일반 + 보스</option><option value="wild">일반 포켓몬 상대</option><option value="boss">전설 보스 상대</option></select>
+        <button id="prrun" style="font-weight:700">계산</button> <span id="prmsg" style="font-size:12px;align-self:center"></span></div>
+      <div id="prout" style="font-size:13px"></div>
+      <div style="font-size:11px;color:#666;margin-top:6px">전투력 = 쓰러질 때까지 상대를 총 얼마나 때리는지(게임이 팀 추천에 쓰는 점수). 최종 진화 포켓몬과 전설을 전부 상대해 본 평균이고, 지금 상태가 100이야. 누가 먼저 때리는지(스피드)는 이 점수에 안 들어가서, '실제 전투로 확인'을 눌러 보는 게 정확해 · 포록은 두 능력까지 올릴 수 있고 합쳐서 +20%, 싫어하는 맛은 -20%</div>`;
+    host.appendChild(w);
+    const base = m => { const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m)); o.level = 100; o.xp = 0; o.hp = null; return o; };
+    const cp = o => JSON.parse(JSON.stringify(o)), wt = () => new Promise(r => setTimeout(r, 0));
+    const tName = t => { if (!t || !t.h) return '포록 없음'; const u = K.filter(k => t.up && t.up[k] > 0).sort((a, b) => t.up[b] - t.up[a]); return (u.length ? u.map(k => KN[k]).join('+') + '↑ ' : '') + KN[t.h] + '↓'; };
+    // 후보: 싫어하는 맛 5가지 × (한 능력 +20% 또는 두 능력 +10%씩)
+    const plans = () => { const o = []; for (const h of K) { const r = K.filter(k => k !== h); for (const a of r) o.push({ h, up: { [a]: 25 }, sw: {}, n: 0 }); for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) o.push({ h, up: { [r[i]]: half, [r[j]]: half }, sw: {}, n: 0 }); } return o; };
+    const foesOf = kind => {
+      const EV = A.EVOLUTIONS || {}, all = Object.values(G.DEX).filter(d => d.stats && !d.mega && !d.unique && !d.baby && !(A.FORMS && A.FORMS.isForm && A.FORMS.isForm(d.id)));
+      const wild = all.filter(d => !d.legendary && !d.mythical && !(EV[d.id] || []).some(e => G.DEX[e.to])).map(d => ({ id: d.id, level: 100, boss: false })), boss = all.filter(d => d.legendary || d.mythical).map(d => ({ id: d.id, level: 100, boss: true }));
+      const g = []; if (kind !== 'boss') g.push(wild); if (kind !== 'wild') g.push(boss); return g;
+    };
+    // 지금 상태에서 그 능력만 계속 먹이면 몇 개 더 필요한지 (게임의 먹이기 규칙 그대로)
+    const need = (t, k) => { if (!TS || !TS.feed || !t || !t.h || t.h === k) return null; let c = cp(t), n = 0; while (n < 80) { if ((c.up[k] || 0) >= 24.999) return n; const r = TS.feed(c, k); if (!r || !r.t) return r && r.no === 'max' ? n : null; c = r.t; n++; } return null; };
+    let busy = false;
+    q('#prrun').onclick = async () => {
+      if (busy) return; const m = byLabel.get(q('#prmon').value.trim()); if (!m) { q('#prmsg').textContent = '❌ 목록에서 골라줘'; return; }
+      busy = true; window.__pcStop = false; q('#prout').innerHTML = '';
+      try {
+        const o = base(m), cur = o.taste || null, groups = foesOf(q('#prfoe').value);
+        const list = [{ t: cur, now: true }, ...plans().map(t => ({ t }))];
+        for (let i = 0; i < list.length; i++) {
+          if (window.__pcStop) break;
+          const x = cp(o); if (list[i].t) x.taste = cp(list[i].t); else delete x.taste;
+          list[i].v = groups.map(g => { let s = 0, n = 0; for (const f of g) { let v = 0; try { v = A.Adventure.counterValue(cp(x), { ...f }) || 0; } catch (e) {} if (v > 0) { s += Math.log(v); n++; } } return s / Math.max(1, n); }).reduce((a, b) => a + b, 0) / groups.length;
+          q('#prmsg').textContent = `⏳ ${i + 1}/${list.length}`; await wt();
+        }
+        const done = list.filter(x => x.v != null), v0 = list[0].v; done.forEach(x => { x.p = Math.exp(x.v - v0) * 100; });
+        const best = done.filter(x => !x.now).sort((a, b) => b.p - a.p), keep = cur && cur.h ? best.filter(x => x.t.h === cur.h) : [];
+        const row = (x, k) => { const n = x.now ? null : (cur && cur.h === x.t.h && Object.keys(x.t.up).length === 1 ? need(cur, Object.keys(x.t.up)[0]) : null); return `<tr style="${x.now ? 'background:#f3f4f6' : k === 0 ? 'background:#e9fbe9;font-weight:700' : ''}"><td>${x.now ? '지금 · ' : ''}${tName(x.t)}</td><td style="text-align:right">${x.p.toFixed(1)}</td><td style="text-align:right;color:#666;font-size:11px">${n ? `${n}개 더` : n === 0 ? '완성' : ''}</td><td class="prreal" data-k="${x.key}" style="text-align:right;font-size:12px"></td></tr>`; };
+        done.forEach((x, i) => { x.key = i; });
+        const tbl = (h, a) => `<div style="margin-top:6px"><b>${h}</b><table style="width:100%;border-collapse:collapse;font-size:13px">${a.map(row).join('')}</table></div>`;
+        const a1 = keep.slice(0, 3), a2 = best.slice(0, 5), b = a1[0] || a2[0];
+        const kv = Object.keys(b.t.up).sort((x, y) => b.t.up[y] - b.t.up[x]);
+        q('#prout').innerHTML = `<div style="font-size:14px;margin:4px 0"><b>${nm(o.id)}${o.shiny ? '★' : ''} R${o.rank || 0}</b> → 올릴 것 <b style="color:#15803d">${kv.map(k => `${KN[k]}(${FV[k]})`).join(' + ')}</b>${a1.length ? '' : `, 내릴 것 <b style="color:#dc2626">${KN[b.t.h]}(${FV[b.t.h]})</b>`}</div>`
+          + `<table style="width:100%;border-collapse:collapse;font-size:13px">${row(list[0], 1)}</table>`
+          + (a1.length ? tbl(`지금 성격 그대로 (${KN[cur.h]}↓)`, a1) : '') + tbl(a1.length ? '성격을 바꿀 수 있다면' : '제일 좋은 조합', a2)
+          + `<button id="prreal" style="margin-top:6px">🎲 실제 전투로 확인</button> <span id="prrm" style="font-size:12px;color:#666">지하 12개 테마에서 센 동료 둘이랑 같이 돌려 봐 (30초~1분)</span>`;
+        q('#prmsg').textContent = '✅ 완료';
+        q('#prreal').onclick = async () => {
+          if (busy) return; busy = true; window.__pcStop = false;
+          try {
+            const U = A.Underground, isM = id => !!(G.DEX[id] || {}).mega, str = x => { const z = base(x); return (z.rank || 0) * 1000 + Object.values((G.DEX[z.id] || {}).stats || {}).reduce((s, y) => s + y, 0); };
+            const mates = []; for (const x of [...own].sort((c, d) => str(d) - str(c))) { if (mates.length >= 2) break; if (x.uid === m.uid || isM(x.id) || !apartOk([m, ...mates, x])) continue; mates.push(x); }
+            const test = [...new Map([list[0], ...a1.slice(0, 1), ...a2.slice(0, 3)].map(x => [x.key, x])).values()], ths = (A.CONFIG.UNDERGROUND.THEMES || []).map(t => U.themeOf(t.key)), N = 12;
+            for (let i = 0; i < test.length; i++) {
+              if (window.__pcStop) break; const x = cp(o); if (test[i].t) x.taste = cp(test[i].t); else delete x.taste; const fl = [];
+              for (const th of ths) for (let r = 0; r < N; r++) { let z = null; try { z = await U.simulate([cp(x), ...mates.map(base)], th, 1, 'pcsim|pr|' + th.key + r); } catch (e) {} fl.push(z ? z.floors : null); if (fl.length % 6 === 0) { q('#prrm').textContent = `⏳ ${i + 1}/${test.length}번째 · ${fl.length}/${ths.length * N}`; await wt(); } }
+              if (fl.length === ths.length * N && fl.every(v => v != null)) { test[i].runs = fl; test[i].fl = fl.reduce((a, b) => a + b, 0) / fl.length; }
+            }
+            // 같은 주사위끼리 뺀 차이와 그 오차 — 오차의 2배를 넘어야 진짜 차이로 봄
+            const r0 = list[0].runs; if (r0) test.forEach(x => { if (!x.runs) return; const d = x.runs.map((v, i) => v - r0[i]), mn = d.reduce((a, b) => a + b, 0) / d.length; x.d = mn; x.se = Math.sqrt(d.reduce((a, b) => a + (b - mn) ** 2, 0) / d.length / d.length); });
+            test.forEach(x => ROOT.querySelectorAll(`.prreal[data-k="${x.key}"]`).forEach(c => { if (x.fl == null) return; const sure = x.d != null && Math.abs(x.d) > 2 * x.se; c.innerHTML = `${x.fl.toFixed(0)}층${x === list[0] || x.d == null ? '' : ` <span style="color:${!sure ? '#888' : x.d > 0 ? '#16a34a' : '#dc2626'}">${x.d >= 0 ? '+' : ''}${x.d.toFixed(1)}±${(2 * x.se).toFixed(1)}${sure ? '' : ' 비슷'}</span>`}`; }));
+            q('#prrm').textContent = `✅ ${mates.map(x => nm(base(x).id)).join('·')}이랑 같이 테마마다 ${N}번씩, 같은 주사위로 돌렸어. '비슷'은 운 차이 안쪽이라는 뜻`;
+          } catch (e) { q('#prrm').textContent = '❌ ' + String(e).slice(0, 80); }
+          busy = false;
+        };
+      } catch (e) { q('#prmsg').textContent = '❌ ' + String(e).slice(0, 80); }
+      busy = false;
+    };
+  })();
   // ===== 탭 UI =====
   (() => {
     const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
     if (!host || host.querySelector('.pctabs')) return;
-    const secs = [['secDY', '📅 오늘'], ['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트'], ['secSL', '🎰 슬롯'], ['secTW', '🗼 타워'], ['secLV', '📈 렙업'], ['secSQ', '🎲 순번'], ['secMK', '🔁 교환']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
+    const secs = [['secDY', '📅 오늘'], ['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트'], ['secSL', '🎰 슬롯'], ['secTW', '🗼 타워'], ['secLV', '📈 렙업'], ['secSQ', '🎲 순번'], ['secMK', '🔁 교환'], ['secPR', '🍡 포록']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
     const keep = new Set(ROOT === document ? [] : [...host.children].slice(0, 3));
     const el = document.createElement('div'); el.id = 'secEL';
-    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV|DY|SQ|MK)$/.test(c.id)).forEach(c => el.appendChild(c));
+    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV|DY|SQ|MK|PR)$/.test(c.id)).forEach(c => el.appendChild(c));
     // 지금 계산에 쓰는 게임 버전 표시
     { let v = ''; try { v = (/v\d+\.\d+\.\d+/.exec((A.CHANGELOG && A.CHANGELOG[0] && A.CHANGELOG[0].title) || '') || [])[0] || ''; } catch (e) {}
       if (v) { const n = document.createElement('div'); n.id = 'pcver'; n.style.cssText = 'font-size:12px;color:#4b5563;margin-bottom:4px'; n.textContent = `🎮 게임 ${v} 수치로 계산 중 · 게임이 업데이트되면 시뮬을 새로 켜 줘`; el.prepend(n); } }
     const bar = document.createElement('div'); bar.className = 'pctabs';
     if (window.__pc100 === undefined) window.__pc100 = true;  // 기본: 항상 Lv100으로 계산
     bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:1 1 30%;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button><button id="pcreset" title="입력한 팀·결과·뺀 포켓몬·기술 잠금을 전부 비우기" style="flex:1 1 30%">🧹 초기화</button><button id="pc100" title="사탕공장·포켓블록 보스·지하탐사 계산(시뮬·추천·뭘 더 키우면)에서 Lv100 미만 포켓몬을 Lv100으로 치고 계산. 엘리트·리그는 아래 \'레벨100\' 체크로 따로 정해" style="flex:1 1 100%">📈 Lv100 가정: 켬 (사탕공장·블록보스·지하)</button>`;
-    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY,#secSQ,#secMK');
+    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY,#secSQ,#secMK,#secPR');
     host.insertBefore(bar, first); host.insertBefore(el, first);
     const style = document.createElement('style');
     style.textContent = `
       .pctabs{display:flex;flex-wrap:wrap;gap:4px;position:sticky;top:${ROOT === document ? 0 : -12}px;background:#fff;padding:6px 0;margin:6px 0;z-index:5}
       .pctabs button{flex:1 1 30%;min-width:0;border:1px solid #c9d2f5;background:#f3f5ff;border-radius:8px;padding:8px 2px;font-weight:700;cursor:pointer;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .pctabs button.on{background:#4a6cf7;color:#fff;border-color:#4a6cf7}
-      #secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY,#secSQ,#secMK{margin-top:4px!important}
+      #secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY,#secSQ,#secMK,#secPR{margin-top:4px!important}
       #pcsim button,#stepSim button{border-radius:8px;border:1px solid #ccd3e6;background:#fff;padding:5px 10px;cursor:pointer;min-height:34px;font-size:13px}
       #pcsim select,#pcsim input:not([type=checkbox]){border:1px solid #ccd3e6;border-radius:6px;padding:4px 6px;min-height:34px;font-size:13px;background:#fff}
       #pcsim #pcrun,#run,#pcrec,#ugrec,#cdrec,#blrec{background:#4a6cf7!important;color:#fff!important;border:0!important;font-weight:700}
