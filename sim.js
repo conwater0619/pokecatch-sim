@@ -585,9 +585,25 @@
         const key = (x.theme && (x.theme.key || x.theme)) || x.key; if (!key) continue;
         const uids = (x.team || (x.mons || []).map(m => m && m.uid)).filter(Boolean); if (!uids.length) continue;
         const names = (x.mons || []).map(m => m && m.id ? nm(m.id) + (m.shiny ? '★' : '') + ' R' + (m.rank || 0) : '?');
-        if (!R[key] || r.floors > R[key].floors) { R[key] = { floors: r.floors, uids, names, from: x.from || 1, at: x.start || Date.now() }; ch = true; }
+        // 빌린 포켓몬은 내 박스에 없으니 능력치를 기록에 같이 남겨 둠
+        const lent = {}; for (const m of x.mons || []) if (m && m.uid && (m.lent || /^f:/.test(m.uid))) lent[m.uid] = { id: m.id, level: m.level, rank: m.rank || 0, shiny: !!m.shiny, sb: m.sb, taste: m.taste, name: (m.lent && m.lent.name) || '' };
+        if (!R[key] || r.floors > R[key].floors) { R[key] = { floors: r.floors, uids, names, from: x.from || 1, at: x.start || Date.now(), lent }; ch = true; }
+        else if (r.floors === R[key].floors && !R[key].lent && Object.keys(lent).length && uids.every(u => R[key].uids.includes(u))) { R[key].lent = lent; ch = true; }
       }
       if (ch && window.__pcSetOwn) { window.__pcSetOwn('pcsim-ugbest', JSON.stringify(R)); if (window.__ugDrawRecs) window.__ugDrawRecs(); }
+    };
+    // 기록 속 포켓몬 찾기: 내 박스 → 지금 친구가 빌려주는 목록 → 기록에 남긴 능력치 → 이름·랭크로 추정
+    const recMon = (r, i) => {
+      const u = r.uids[i], me = own.find(x => x.uid === u); if (me) return { m: me };
+      if (!FRIENDS.length) { try { loadFriends(); } catch (e) {} }
+      const f = FRIENDS.find(x => x.frKey === u || x.uid === u); if (f) return { m: f };
+      if (!/^(f:|pcguest-)/.test(String(u))) return { m: null };
+      let d = r.lent && r.lent[u], est = false;
+      if (!d) { const t = /^(.*?)(★?) R(\d)$/.exec(r.names[i] || ''); const id = t && +Object.keys(G.DEX).find(k => nm(+k) === t[1]); if (!id) return { m: null }; d = { id, level: 100, rank: +t[3], shiny: !!t[2], sb: 10 }; est = true; }
+      const g = { uid: 'pcguest-r:' + u, id: d.id, level: d.level || 100, xp: 0, shiny: !!d.shiny, rank: d.rank || 0, reg: 'kanto', caughtAt: 1, frName: d.name || '친구' };
+      if (d.sb != null) g.sb = d.sb; if (d.taste) g.taste = d.taste;
+      if (est) { const s = G.statsOf(g); g.taste = JSON.parse(JSON.stringify(TASTE[s.atk >= s.spa ? 'phys' : 'spec'])); }
+      BASE.set(g.uid, JSON.stringify(g)); byLabel.set(label(g), g); return { m: g, est };
     };
     const TY = { normal: '노말', fire: '불꽃', water: '물', grass: '풀', electric: '전기', ice: '얼음', fighting: '격투', poison: '독', ground: '땅', flying: '비행', psychic: '에스퍼', bug: '벌레', rock: '바위', ghost: '고스트', dragon: '드래곤', dark: '악', steel: '강철', fairy: '페어리' };
     const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
@@ -859,7 +875,8 @@
           q('#ugrecs').innerHTML = ks.length ? ks.map(k => { const r = R[k]; const d = new Date(r.at || 0); return `<div style="margin:3px 0"><b>${TK[k] || k} ${r.floors}층</b> <span style="color:#666;font-size:12px">(${r.from || 1}층 시작 · ${d.getMonth() + 1}/${d.getDate()})</span> ${r.names.join(' · ')} <button class="ugrecuse" data-k="${k}" style="font-size:11px">팀 넣기</button></div>`; }).join('') : '<span style="color:#666">아직 모은 기록이 없어. 탐사를 보내고 시뮬을 열어두면(또는 위 \'새로 읽기\') 자동으로 저장돼</span>';
           ROOT.querySelectorAll('.ugrecuse').forEach(b => b.onclick = () => {
             const r = window.__ugRecs()[b.dataset.k]; if (!r) return;
-            const ins = qa('.ugm'); r.uids.forEach((u, i) => { if (!ins[i]) return; const m = own.find(x => x.uid === u); const lab = m && [...byLabel.entries()].find(([l, mm]) => mm === m); ins[i].value = lab ? lab[0] : ''; });
+            const ins = qa('.ugm'), miss = [], est = []; r.uids.forEach((u, i) => { if (!ins[i]) return; const z = recMon(r, i); ins[i].value = z.m ? label(z.m) : ''; if (!z.m) miss.push(r.names[i]); else { if (byLabel.get(label(z.m)) !== z.m) byLabel.set(label(z.m), z.m); if (z.est) est.push(r.names[i]); } });
+            const mg = q('#ugmsg'); if (mg) mg.textContent = miss.length ? `⚠️ ${miss.join(', ')}: 지금 박스에 없어서 못 넣었어` : est.length ? `✅ 팀을 넣었어 (${est.join(', ')}: 빌린 포켓몬이라 포록·도감 보너스는 추정)` : '✅ 팀을 넣었어 — 시뮬 돌리기를 눌러 줘';
             const th = q('#ugth'); if (th) { const o = [...th.options].find(o2 => o2.value === b.dataset.k); if (o) th.value = o.value; }
           });
         };
@@ -991,7 +1008,7 @@
             scoredBy[key].map(x => x.m).filter(m => m.frKey).slice(0, Math.ceil(PN / 2)).forEach(m => pool.push(m));
             GUESTS.forEach(g => { if (!pool.includes(g)) pool.push(g); });
             { let k = 0; for (const m of cands.filter(m => !m.frKey).sort((a, b) => strong(b) - strong(a))) { if (k >= 4) break; if (!pool.includes(m)) { pool.push(m); k++; } } }  // 상성 점수 밖의 단단한 고랭크도 후보로
-            const rec = window.__ugRecs()[key]; const rm = rec ? rec.uids.map(u => own.find(x => x.uid === u)).filter(m => m && !skip[m.uid] && condOk(m)) : [];
+            const rec = window.__ugRecs()[key]; const rm = rec ? rec.uids.map(u => own.find(x => x.uid === u) || cands.find(x => x.frKey === u)).filter(m => m && !skip[m.uid] && condOk(m)) : [];
             rm.forEach(m => { if (!pool.includes(m)) pool.push(m); });
             pools[key] = pool;
             let team = []; for (const m of pool) { if (team.length >= 3) break; if (ok([...team, m])) team.push(m); }
