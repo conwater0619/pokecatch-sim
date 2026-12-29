@@ -2777,28 +2777,64 @@
       busy = false;
     };
   })();
+  // ===== 📜 전설 포획 기록 (세이브만 읽음) =====
+  (() => {
+    const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
+    if (!host || host.querySelector('#secCR')) return;
+    const q = x => ROOT.querySelector(x), C = A.CONFIG || {}, PT = C.LEGEND_PITY || { FROM: 250, STEP: .001 }, R0 = (C.LEGENDARY_CAPTURE_RATE || 3) / 255, CAP = C.CAPTURE_MAX || .6;
+    const readSv = () => { try { const raw = localStorage.getItem('gachamon-save-v1'); if (raw) { let j = JSON.parse(raw); if (j && !j.mons && A.SaveWire && A.SaveWire.unpack) j = A.SaveWire.unpack(j); if (j && j.trainer) return j; } } catch (e) {} return S; };
+    const w = document.createElement('div');
+    w.id = 'secCR'; w.style.cssText = 'margin-top:12px;padding:8px;background:#fffbeb;border-radius:8px';
+    w.innerHTML = `<b>📜 전설 포획 기록</b> <button id="crre" style="font-size:12px">새로고침</button>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;align-items:center;font-size:12px"><label><input type="checkbox" id="crraz" checked> 금색라즈 먹고 던짐 (×1.5)</label><label><input type="checkbox" id="crsh"> 이로치만</label></div>
+      <div id="crout" style="font-size:13px"></div>`;
+    host.appendChild(w);
+    const noBonus = id => { const d = G.DEX[id] || {}; return !!d.mega || id === 493; };
+    const nm = id => String((G.DEX[id] || {}).name || ('No.' + id)).replace(/[<>&]/g, ''), pc = x => (x * 100).toFixed(x < .1 ? 2 : 1) + '%';
+    const td = (a, r) => `<td style="padding:3px 8px 3px 0;${r ? 'text-align:right;white-space:nowrap' : ''}">${a}</td>`, card = (t, v, s) => `<div style="flex:1 1 90px;background:#fff;border:1px solid #fde68a;border-radius:8px;padding:6px 8px"><div style="font-size:11px;color:#92400e">${t}</div><b style="font-size:16px">${v}</b><div style="font-size:11px;color:#666">${s}</div></div>`;
+    const run = () => {
+      const sv = readSv(), mult = q('#crraz').checked ? 1.5 : 1, only = q('#crsh').checked;
+      // n번 실패한 뒤 다음 한 번의 포획률 (천장: 250번째부터 0.1%p씩)
+      const at = (n, id) => Math.min(CAP * mult, (R0 + (noBonus(id) ? 0 : Math.max(0, n - PT.FROM + 1) * PT.STEP)) * mult);
+      const within = (n, k, id) => { let f = 1; for (let i = 0; i < k; i++) f *= 1 - at(n + i, id); return 1 - f; };
+      const half = (n, id) => { let f = 1, k = 0; while (f > .5 && k < 5000) { f *= 1 - at(n + k, id); k++; } return k; };
+      const go = Object.entries(sv.legTries || {}).map(([id, n]) => ({ id: +id, n: +n || 0 })).filter(x => x.n > 0 && G.DEX[x.id]).sort((a, b) => b.n - a.n);
+      const all = (sv.mons || []).concat(((sv.pension || {}).mons || []).map(x => x.mon)).filter(m => m && m.tries > 0 && G.DEX[m.id] && (!only || m.shiny)).sort((a, b) => b.tries - a.tries);
+      let h = '';
+      if (all.length) {
+        const sum = all.reduce((a, m) => a + m.tries, 0), mn = all[all.length - 1];
+        h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px">${card('평균', (sum / all.length).toFixed(1) + '번', all.length + '마리 기준')}${card('제일 오래 걸림', all[0].tries + '번', nm(all[0].id))}${card('제일 빨리 잡음', mn.tries + '번', nm(mn.id))}${card('100번 넘김', all.filter(m => m.tries >= 100).length + '마리', '총 ' + sum.toLocaleString() + '번 던짐')}</div>`;
+      }
+      if (!only) h += `<div style="font-weight:700;margin:4px 0">🎯 아직 도전 중</div>` + (go.length ? `<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:12px"><tr style="color:#666">${td('포켓몬')}${td('던진 횟수', 1)}${td('다음 포획률', 1)}${td('50번 안에', 1)}${td('반반 되려면', 1)}</tr>${go.map(x => `<tr>${td('<b>' + nm(x.id) + '</b>')}${td(x.n + '번', 1)}${td(pc(at(x.n, x.id)), 1)}${td(((v) => v > .999 ? '거의 확실' : pc(v))(within(x.n, 50, x.id)), 1)}${td(half(x.n, x.id) + '번 더', 1)}</tr>`).join('')}</table></div>` : '<div style="color:#666;font-size:12px">놓친 채로 남아 있는 전설이 없어</div>');
+      h += `<div style="font-weight:700;margin:10px 0 4px">✅ 잡은 기록</div>` + (all.length ? `<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:12px">${all.slice(0, 60).map((m, i) => `<tr>${td(i + 1, 1)}${td((m.shiny ? '✨ ' : '') + '<b>' + nm(m.id) + '</b>')}${td(m.tries + '번', 1)}${td(m.caughtAt ? new Date(m.caughtAt).toLocaleDateString('ko-KR') : '', 1)}</tr>`).join('')}</table></div>` : '<div style="color:#666;font-size:12px">횟수가 남은 전설이 없어</div>');
+      h += `<div style="font-size:11px;color:#666;margin-top:6px">싸워서 이기고 볼을 던진 횟수야. 진 건 안 세. 기본 포획률 ${pc(R0)}이고, 전설 레이드는 ${PT.FROM}번 넘게 던지면 던질 때마다 ${pc(PT.STEP)}씩 올라가. 이로치·메가·월드보스는 이 보너스가 없고, 돌아다니는 전설도 안 붙어. 교환하거나 놓아준 애는 기록에 안 남아.</div>`;
+      q('#crout').innerHTML = h;
+    };
+    q('#crre').onclick = run; q('#crraz').onchange = run; q('#crsh').onchange = run;
+    try { run(); } catch (e) { q('#crout').textContent = '❌ ' + String(e).slice(0, 80); }
+  })();
   // ===== 탭 UI =====
   (() => {
     const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
     if (!host || host.querySelector('.pctabs')) return;
-    const secs = [['secDY', '📅 오늘'], ['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트'], ['secSL', '🎰 슬롯'], ['secTW', '🗼 타워'], ['secLV', '📈 렙업'], ['secSQ', '🎲 순번'], ['secMK', '🔁 교환'], ['secPR', '🍡 포록']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
+    const secs = [['secDY', '📅 오늘'], ['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트'], ['secSL', '🎰 슬롯'], ['secTW', '🗼 타워'], ['secLV', '📈 렙업'], ['secSQ', '🎲 순번'], ['secMK', '🔁 교환'], ['secPR', '🍡 포록'], ['secCR', '📜 포획']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
     const keep = new Set(ROOT === document ? [] : [...host.children].slice(0, 3));
     const el = document.createElement('div'); el.id = 'secEL';
-    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV|DY|SQ|MK|PR)$/.test(c.id)).forEach(c => el.appendChild(c));
+    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV|DY|SQ|MK|PR|CR)$/.test(c.id)).forEach(c => el.appendChild(c));
     // 지금 계산에 쓰는 게임 버전 표시
     { let v = ''; try { v = (/v\d+\.\d+\.\d+/.exec((A.CHANGELOG && A.CHANGELOG[0] && A.CHANGELOG[0].title) || '') || [])[0] || ''; } catch (e) {}
       if (v) { const n = document.createElement('div'); n.id = 'pcver'; n.style.cssText = 'font-size:12px;color:#4b5563;margin-bottom:4px'; n.textContent = `🎮 게임 ${v} 수치로 계산 중 · 게임이 업데이트되면 시뮬을 새로 켜 줘`; el.prepend(n); } }
     const bar = document.createElement('div'); bar.className = 'pctabs';
     if (window.__pc100 === undefined) window.__pc100 = true;  // 기본: 항상 Lv100으로 계산
     bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:1 1 30%;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button><button id="pcreset" title="입력한 팀·결과·뺀 포켓몬·기술 잠금을 전부 비우기" style="flex:1 1 30%">🧹 초기화</button><button id="pc100" title="사탕공장·포켓블록 보스·지하탐사 계산(시뮬·추천·뭘 더 키우면)에서 Lv100 미만 포켓몬을 Lv100으로 치고 계산. 엘리트·리그는 아래 \'레벨100\' 체크로 따로 정해" style="flex:1 1 100%">📈 Lv100 가정: 켬 (사탕공장·블록보스·지하)</button>`;
-    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY,#secSQ,#secMK,#secPR');
+    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY,#secSQ,#secMK,#secPR,#secCR');
     host.insertBefore(bar, first); host.insertBefore(el, first);
     const style = document.createElement('style');
     style.textContent = `
       .pctabs{display:flex;flex-wrap:wrap;gap:4px;position:sticky;top:${ROOT === document ? 0 : -12}px;background:#fff;padding:6px 0;margin:6px 0;z-index:5}
       .pctabs button{flex:1 1 30%;min-width:0;border:1px solid #c9d2f5;background:#f3f5ff;border-radius:8px;padding:8px 2px;font-weight:700;cursor:pointer;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .pctabs button.on{background:#4a6cf7;color:#fff;border-color:#4a6cf7}
-      #secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY,#secSQ,#secMK,#secPR{margin-top:4px!important}
+      #secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY,#secSQ,#secMK,#secPR,#secCR{margin-top:4px!important}
       #pcsim button,#stepSim button{border-radius:8px;border:1px solid #ccd3e6;background:#fff;padding:5px 10px;cursor:pointer;min-height:34px;font-size:13px}
       #pcsim select,#pcsim input:not([type=checkbox]){border:1px solid #ccd3e6;border-radius:6px;padding:4px 6px;min-height:34px;font-size:13px;background:#fff}
       #pcsim #pcrun,#run,#pcrec,#ugrec,#cdrec,#blrec{background:#4a6cf7!important;color:#fff!important;border:0!important;font-weight:700}
