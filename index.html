@@ -190,6 +190,20 @@ function setup() {
   const sorted = [...own].sort((a, b) => (b.rank || 0) - (a.rank || 0) || (b.shiny ? 1 : 0) - (a.shiny ? 1 : 0) || b.level - a.level);
   // 친구한테 빌렸다고 치는 가상 포켓몬 (팀당 1마리)
   const GUESTS = [];
+  // 🤝 실제 친구들이 빌려주는 포켓몬: 게임이 이 브라우저에 저장해 둔 친구 목록에서 읽음 (읽기만 함)
+  const FRIENDS = [];
+  const loadFriends = () => {
+    FRIENDS.length = 0; let L = null, at = 0;
+    try { const j = JSON.parse(localStorage.getItem('pokecatch-cloud-friends')); L = j && j.friends; at = (j && j.at) || 0; } catch (e) {}
+    for (const f of Array.isArray(L) ? L : []) for (const m of Array.isArray(f.lend) ? f.lend : []) {
+      const d = m && G.DEX[m.id]; if (!d || !m.u || d.legendary || d.mythical) continue;
+      const g = { uid: 'pcguest-f:' + f.uid + ':' + m.u, id: m.id, level: Math.max(1, Math.min(100, m.level || 1)), xp: 0, shiny: !!m.shiny, rank: m.rank || 0, reg: 'kanto', caughtAt: 1, frName: f.name || '친구', frKey: 'f:' + f.uid + ':' + m.u };
+      if (m.sb) g.sb = m.sb; if (m.taste) g.taste = m.taste;
+      const same = own.find(x => x.id === m.id); if (same && same.reg) g.reg = same.reg;
+      FRIENDS.push(g); BASE.set(g.uid, JSON.stringify(g)); byLabel.set(label(g), g);
+    }
+    return { people: Array.isArray(L) ? L.length : 0, n: FRIENDS.length, at };
+  };
   const isGuest = m => /^pcguest-/.test(m.uid);
   const guestSync = () => { for (const g of GUESTS) { BASE.set(g.uid, JSON.stringify(g)); byLabel.set(label(g), g); } const dl = document.getElementById('mons'); if (dl) dl.innerHTML = [...GUESTS, ...sorted].map(m => `<option value="${label(m)}">`).join(''); };
   const pick = (id, sh) => { const c = own.filter(m => m.id === id); const m = c.find(x => !!x.shiny === sh) || c[0]; return m ? label(m) : ''; };
@@ -592,7 +606,7 @@ function setup() {
   recUI();
   if (MOBILE) { try { $('#runs').value = '30'; ROOT.querySelector('#pcrq').value = '6'; } catch (e) {} }
   const DLID = 'mons';
-  // ===== 🤝 친구한테 빌린 포켓몬 가정 (v0.6.30) — 팀당 1마리, 전설 불가. 실제 친구 목록은 로그인 정보가 필요해서 안 읽음 =====
+  // ===== 🤝 친구한테 빌린 포켓몬 가정 (v0.6.30) — 팀당 1마리, 전설 불가. 직접 입력용. 실제 친구 목록은 loadFriends =====
   (() => {
     const rowsG = [...ROOT.querySelectorAll('.pcm')]; const last = rowsG[rowsG.length - 1]; if (!last) return;
     const isLegG = id => { const d = G.DEX[id] || {}; return !!(d.legendary || d.mythical) || G.tierIndex(id) >= 3; };
@@ -621,7 +635,7 @@ function setup() {
     const U = A.Underground, C = A.CONFIG.UNDERGROUND || {};
     if (!U || !U.simulate) return;
     const THEMES = C.THEMES || [];
-    const TK = { flooded: '침수', volcanic: '화산', crystal: '수정', dark: '어둠', ancient: '고대', galleries: '갱도' };
+    const TK = { flooded: '침수', volcanic: '화산', crystal: '수정', dark: '어둠', ancient: '고대', galleries: '갱도', lush: '수풀', industrial: '공업', frozen: '빙결', ossuary: '유골', hideout: '아지트', meteor: '운석' };
     const TY = { normal: '노말', fire: '불꽃', water: '물', grass: '풀', electric: '전기', ice: '얼음', fighting: '격투', poison: '독', ground: '땅', flying: '비행', psychic: '에스퍼', bug: '벌레', rock: '바위', ghost: '고스트', dragon: '드래곤', dark: '악', steel: '강철', fairy: '페어리' };
     const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
     let starts = [1]; try { starts = U.starts() || [1]; } catch (e) {}
@@ -774,7 +788,7 @@ function setup() {
       box.style.cssText = 'margin:8px 0;padding:6px;border:1px dashed #9fd3ab;border-radius:8px';
       box.innerHTML = `<b>🗺 지하 칸 한 번에 짜기</b> <span style="font-size:11px;color:#666">짤 칸만 체크해 (탐사 중인 칸은 자동으로 빠져) — 칸마다 겹치지 않게 3마리씩 고르고, 시작층까지 추천해</span>
         <div id="ug4slots" style="font-size:13px;margin:4px 0"></div>
-        <div style="margin:4px 0"><select id="ug4q"><option value="8">빠르게</option><option value="11" selected>보통</option><option value="14">꼼꼼히</option></select> <select id="ug4n" title="시작층 추천 방법"><option value="0" selected>시작층: 평균표로 추천 (빠름)</option><option value="10">내 팀으로 시작층마다 10번</option><option value="20">내 팀으로 20번</option></select> <button id="ug4run">체크한 칸 짜기</button> <button id="ug4tab">도달층별 시작층 표</button> <span id="ug4msg" style="font-size:12px"></span></div>
+        <div style="margin:4px 0"><select id="ug4q"><option value="8">빠르게</option><option value="11" selected>보통</option><option value="14">꼼꼼히</option></select> <select id="ug4n" title="시작층 추천 방법"><option value="0" selected>시작층: 평균표로 추천 (빠름)</option><option value="10">내 팀으로 시작층마다 10번</option><option value="20">내 팀으로 20번</option></select> <label style="font-size:12px;white-space:nowrap"><input type="checkbox" id="ug4fr" checked> 🤝 친구 포켓몬도 넣기</label> <label style="font-size:12px;white-space:nowrap"><input type="number" id="ug4min" value="310" min="0" max="1000" style="width:58px">층 못 넘으면 보류</label> <button id="ug4run">체크한 칸 짜기</button> <button id="ug4tab">도달층별 시작층 표</button> <span id="ug4msg" style="font-size:12px"></span></div>
         <div id="ug4out"></div>`;
       q('#ugout').before(box);
       const repsOf = key => {
@@ -853,6 +867,13 @@ function setup() {
         { const firsts = new Set([...best.values()].map(x => x.m)), sec = new Map();
           for (const m of own) { if (skip[m.uid] || firsts.has(m)) continue; const o = clone(m); if ((o.rank || 0) < 3) continue; const k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level, c = sec.get(o.id); if (!c || k > c.k) sec.set(o.id, { m, k }); }
           for (const [id, v] of sec) best.set(id + '#2', v); }
+        // 친구 포켓몬: 오늘 이미 빌린 건 빼고, 같은 종은 센 순서로 2마리까지만 후보로
+        let frTxt = '';
+        if (q('#ug4fr').checked) {
+          const inf = loadFriends(), per = {}; let sentF = {}; try { sentF = usedToday(); } catch (e) {}
+          for (const g of FRIENDS.slice().sort((a, b) => (b.rank || 0) - (a.rank || 0) || (b.taste ? 1 : 0) - (a.taste ? 1 : 0) || b.level - a.level)) { if (sentF[g.frKey] || sentF[g.uid]) continue; if ((per[g.id] = (per[g.id] || 0) + 1) > 2) continue; best.set(g.uid, { m: g, k: 0 }); }
+          frTxt = inf.n ? `🤝 친구 ${inf.people}명의 포켓몬 ${inf.n}마리 중에서 골랐어${inf.at ? ` (목록: ${hhmm(inf.at)} 기준)` : ''}` : '🤝 친구 목록이 이 브라우저에 없어서 내 포켓몬만으로 짰어 (게임을 한 번 켜면 생겨)';
+        }
         const cands = [...best.values()].map(x => x.m);
         // 테마별 화력 점수
         const scoredBy = {};
@@ -874,9 +895,10 @@ function setup() {
           for (const { key, i } of TH) {
             if (window.__pcStop) break;
             caches[key] = caches[key] || new Map();
-            const pool = scoredBy[key].map(x => x.m).slice(0, PN);
+            const pool = scoredBy[key].map(x => x.m).filter(m => !m.frKey).slice(0, PN);
+            scoredBy[key].map(x => x.m).filter(m => m.frKey).slice(0, Math.ceil(PN / 2)).forEach(m => pool.push(m));
             GUESTS.forEach(g => { if (!pool.includes(g)) pool.push(g); });
-            { let k = 0; for (const m of cands.slice().sort((a, b) => strong(b) - strong(a))) { if (k >= 4) break; if (!pool.includes(m)) { pool.push(m); k++; } } }  // 상성 점수 밖의 단단한 고랭크도 후보로
+            { let k = 0; for (const m of cands.filter(m => !m.frKey).sort((a, b) => strong(b) - strong(a))) { if (k >= 4) break; if (!pool.includes(m)) { pool.push(m); k++; } } }  // 상성 점수 밖의 단단한 고랭크도 후보로
             const rec = window.__ugRecs()[key]; const rm = rec ? rec.uids.map(u => own.find(x => x.uid === u)).filter(m => m && !skip[m.uid]) : [];
             rm.forEach(m => { if (!pool.includes(m)) pool.push(m); });
             pools[key] = pool;
@@ -994,9 +1016,10 @@ function setup() {
         window.__ugPlanned = [...new Set([...(window.__ugPlanned || []), ...plans.flatMap(p => p.team.map(m => m.uid))])];  // 오늘 짠 팀은 계속 빼고 짬
         drawPlanned();
         const geoTxt = g => g.map((n, k) => n >= 0.05 ? `${GN[k]} ${n.toFixed(1)}` : '').filter(Boolean).join(' · ') || '없음';
-        q('#ug4out').innerHTML = plans.map((p, pi) => `<div style="border-top:1px solid #cde5d2;padding:6px 0">
+        const esc4 = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+        q('#ug4out').innerHTML = (frTxt ? `<div style="font-size:12px;color:#a21caf">${frTxt}</div>` : '') + plans.map((p, pi) => `<div style="border-top:1px solid #cde5d2;padding:6px 0">
           <b>${p.i + 1}번 칸 · ${TK[p.key] || p.key}</b>${p.moved ? ' <span style="font-size:11px;color:#7c3aed">🔄 다른 칸용으로 짠 팀이 여기서 더 나아서 바꿈</span>' : ''} → <b style="color:#15803d">${p.bestG.start}층에서 시작</b> <span style="font-size:12px;color:#666">(평균 ${Math.round(p.bestG.floors)}층 도달)</span> <button class="ug4use" data-i="${pi}">넣기</button><br>
-          <span style="font-size:13px">${p.team.map(m => { const o = clone(m); return `${nm(o.id)}${o.shiny ? '★' : ''} R${o.rank || 0}`; }).join(' · ')}</span>
+          <span style="font-size:13px">${p.team.map(m => { const o = clone(m); return `${nm(o.id)}${o.shiny ? '★' : ''} R${o.rank || 0}${m.frName ? ` <span style="color:#a21caf;font-size:12px">🤝${esc4(m.frName)}</span>` : ''}`; }).join(' · ')}</span>${(p.reach || p.bestG.floors) < +(q('#ug4min').value || 0) ? `<br><b style="color:#dc2626;font-size:12px">⏸ ${+q('#ug4min').value}층을 못 넘을 것 같아 — 보내지 말고 아껴 둬</b>` : ''}
           <table style="width:100%;font-size:11px;border-collapse:collapse;margin-top:3px"><tr style="color:#666"><td>시작</td><td>도달</td><td>원석 (평균 개수)</td><td>돈</td></tr>${p.reach ? `<tr><td colspan="4" style="color:#888">평균표 기준 (내 팀 도달 ${Math.round(p.reach)}층 ≈ ${bucket(p.reach)}층 줄)</td></tr>` : ''}
           ${p.per.map(x => `<tr style="${x === p.bestG ? 'background:#e9fbe9;font-weight:700' : ''}"><td>${x.start}층</td><td>${Math.round(x.floors)}</td><td>${geoTxt(x.geo)}</td><td>${Math.round(x.money / 1e4)}만${x === p.bestM ? ' 💰' : ''}</td></tr>`).join('')}</table></div>`).join('')
           + `<div style="font-size:11px;color:#666;margin-top:4px">📏 평균표 규칙: 도달 240층 미만이면 1층 시작, 240층 이상이면 100층 시작 (50층도 거의 같음, 150층은 손해) · 초록 줄 = 원석 가치(아래 등급 3개 = 위 등급 1개로 환산)가 제일 큰 시작층 · 💰 = 돈이 제일 많은 시작층 · 시작층마다 고른 횟수만큼 돌린 평균이야 (5번이면 슈프림 원석 하나에 순위가 바뀔 수 있어서 20번 추천) · 시작층은 그 층 기록이 있어야 고를 수 있어</div>`;
@@ -2176,7 +2199,7 @@ function setup() {
     const RK = { kanto: '관동', johto: '성도', hoenn: '호연', sinnoh: '신오', unova: '하나', kalos: '칼로스' };
     const TY = { normal: '노말', fire: '불꽃', water: '물', grass: '풀', electric: '전기', ice: '얼음', fighting: '격투', poison: '독', ground: '땅', flying: '비행', psychic: '에스퍼', bug: '벌레', rock: '바위', ghost: '고스트', dragon: '드래곤', dark: '악', steel: '강철', fairy: '페어리' };
     const TASTEK = { atk: '매운맛(공격)', def: '신맛(방어)', spa: '떫은맛(특공)', spd: '쓴맛(특방)', spe: '단맛(스피드)' };
-    const UTK = { flooded: '침수', volcanic: '화산', crystal: '수정', dark: '어둠', ancient: '고대', galleries: '갱도' };
+    const UTK = { flooded: '침수', volcanic: '화산', crystal: '수정', dark: '어둠', ancient: '고대', galleries: '갱도', lush: '수풀', industrial: '공업', frozen: '빙결', ossuary: '유골', hideout: '아지트', meteor: '운석' };
     const w = document.createElement('div');
     w.id = 'secDY'; w.style.cssText = 'margin-top:12px;padding:8px;background:#fff8f0;border-radius:8px';
     w.innerHTML = `<b>📅 오늘 할 것</b> <span id="dyclk" style="font-size:12px;color:#666"></span> <button id="dyref" style="font-size:12px">새로고침</button>
