@@ -96,7 +96,7 @@ $('#load').onclick = async () => {
   $('#load').disabled = true;
   $('#pcstatus').textContent = '⏳ 게임 코드 받는 중… (5~10초)';
   try {
-    const boot = await (await fetch(GAME + '/boot.js')).text();
+    const boot = await (await fetch(GAME + '/boot.js', { cache: 'no-store' })).text();
     const bpath = (boot.match(/bundle\/app\.[0-9a-f]+\.js/) || [])[0];
     const kourl = (boot.match(/ko:\["([^"]+)"\]/) || [])[1];
     if (!bpath) throw new Error('게임 코드 위치를 못 찾았어');
@@ -1648,6 +1648,7 @@ function setup() {
     const w = document.createElement('div');
     w.id = 'secGD'; w.style.cssText = 'margin-top:12px;padding:8px;background:#f4f1ff;border-radius:8px';
     w.innerHTML = `<b>공략 조합</b> <span style="font-size:11px;color:#666">공략 사이트 시뮬에서 검증된 팀 · 내 보유와 상관없이</span>
+      <div style="font-size:12px;color:#92400e;background:#fef3c7;border-radius:6px;padding:4px 8px;margin-top:4px">⚠️ 여기 승률은 공략 사이트가 옛 버전으로 잰 거야. 2026-12-29 패치(v0.6.354)로 전설·전설 메가 보스 공격력이 대부분 3~10%쯤 내려가서 실제로는 더 높게 나올 수 있어. 정확한 승률은 ⚔ 엘리트·리그 탭에서 돌려 봐 (지금 게임 수치 그대로 계산해).</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><select id="gdb" style="max-width:100%"><option>불러오는 중…</option></select><select id="gdt"></select></div>
       <div id="gdmsg" style="font-size:12px"></div><div id="gdout"></div>
       <div style="font-size:11px;color:#666;margin-top:6px">출처: <a href="${GB}en/guide/legendary-challenges" target="_blank" style="color:#6b4fd8">PokeCatch Online Guide</a> · ✓ 보유 / ✗ 없음 · R=필요 랭크 · ★=이로치 · 맛%=포켓블록</div>`;
@@ -2447,6 +2448,9 @@ function setup() {
     const keep = new Set(ROOT === document ? [] : [...host.children].slice(0, 3));
     const el = document.createElement('div'); el.id = 'secEL';
     [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV|DY|MK)$/.test(c.id)).forEach(c => el.appendChild(c));
+    // 지금 계산에 쓰는 게임 버전 표시
+    { let v = ''; try { v = (/v\d+\.\d+\.\d+/.exec((A.CHANGELOG && A.CHANGELOG[0] && A.CHANGELOG[0].title) || '') || [])[0] || ''; } catch (e) {}
+      if (v) { const n = document.createElement('div'); n.id = 'pcver'; n.style.cssText = 'font-size:12px;color:#4b5563;margin-bottom:4px'; n.textContent = `🎮 게임 ${v} 수치로 계산 중 · 게임이 업데이트되면 시뮬을 새로 켜 줘`; el.prepend(n); } }
     const bar = document.createElement('div'); bar.className = 'pctabs';
     if (window.__pc100 === undefined) window.__pc100 = true;  // 기본: 항상 Lv100으로 계산
     bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}">${t}</button>`).join('') + `<button id="pcstop" title="계산 중지" style="flex:1 1 30%;background:#fff0f0!important;color:#dc2626!important;border-color:#f3b4b4!important">⏹ 중지</button><button id="pcreset" title="입력한 팀·결과·뺀 포켓몬·기술 잠금을 전부 비우기" style="flex:1 1 30%">🧹 초기화</button><button id="pc100" title="사탕공장·포켓블록 보스·지하탐사 계산(시뮬·추천·뭘 더 키우면)에서 Lv100 미만 포켓몬을 Lv100으로 치고 계산. 엘리트·리그는 아래 \'레벨100\' 체크로 따로 정해" style="flex:1 1 100%">📈 Lv100 가정: 켬 (사탕공장·블록보스·지하)</button>`;
