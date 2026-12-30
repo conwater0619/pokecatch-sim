@@ -795,7 +795,7 @@ function setup() {
       box.style.cssText = 'margin:8px 0;padding:6px;border:1px dashed #9fd3ab;border-radius:8px';
       box.innerHTML = `<b>🗺 지하 칸 한 번에 짜기</b> <span style="font-size:11px;color:#666">짤 칸만 체크해 (탐사 중인 칸은 자동으로 빠져) — 칸마다 겹치지 않게 3마리씩 고르고, 시작층까지 추천해</span>
         <div id="ug4slots" style="font-size:13px;margin:4px 0"></div>
-        <div style="margin:4px 0"><select id="ug4q"><option value="8">빠르게</option><option value="11" selected>보통</option><option value="14">꼼꼼히</option></select> <select id="ug4n" title="시작층 추천 방법"><option value="0" selected>시작층: 평균표로 추천 (빠름)</option><option value="10">내 팀으로 시작층마다 10번</option><option value="20">내 팀으로 20번</option></select> <label style="font-size:12px;white-space:nowrap"><input type="checkbox" id="ug4fr" checked> 🤝 친구 포켓몬도 넣기</label> <label style="font-size:12px;white-space:nowrap"><input type="number" id="ug4min" value="310" min="0" max="1000" style="width:58px">층 못 넘으면 보류</label> <select id="ug4v" title="다 짠 팀을 새 주사위로 몇 번 돌려서 확인할지"><option value="8">확인 8번</option><option value="30" selected>확인 30번</option><option value="100">확인 100번 (정밀)</option></select> <button id="ug4run">체크한 칸 짜기</button> <button id="ug4tab">도달층별 시작층 표</button> <span id="ug4msg" style="font-size:12px"></span></div>
+        <div style="margin:4px 0"><select id="ug4q"><option value="8">빠르게</option><option value="11" selected>보통</option><option value="14">꼼꼼히</option></select> <select id="ug4n" title="시작층 추천 방법"><option value="0" selected>시작층: 평균표로 추천 (빠름)</option><option value="10">내 팀으로 시작층마다 10번</option><option value="20">내 팀으로 20번</option></select> <label style="font-size:12px;white-space:nowrap"><input type="checkbox" id="ug4fr" checked> 🤝 친구 포켓몬도 넣기</label> <label style="font-size:12px;white-space:nowrap"><input type="number" id="ug4min" value="310" min="0" max="1000" style="width:58px">층 못 넘으면 보류</label> <select id="ug4v" title="다 짠 팀을 새 주사위로 몇 번 돌려서 확인할지"><option value="8">확인 8번</option><option value="30" selected>확인 30번</option><option value="100">확인 100번 (정밀)</option></select> <button id="ug4run">체크한 칸 짜기</button> <button id="ug4res">🎒 누구를 아껴 둘까</button> <button id="ug4tab">도달층별 시작층 표</button> <span id="ug4msg" style="font-size:12px"></span></div>
         <details id="ug4cond" style="font-size:12px;margin:4px 0"><summary>⚙️ 조건 · 🚫 아껴 둘 포켓몬 <span id="ug4exn"></span></summary>
           <div style="margin:4px 0"><label><input type="checkbox" id="ug4noleg"> 내 전설·환상 빼기</label> <label><input type="checkbox" id="ug4shiny"> 내 이로치만</label> <label>내 랭크 <select id="ug4minr"><option value="0">상관없음</option><option value="1">R1 이상</option><option value="3">R3 이상</option><option value="5">R5만</option></select></label></div>
           <div style="display:flex;gap:4px"><input id="ug4exin" list="${DLID}" placeholder="아껴 둘 포켓몬 고르기" style="flex:1;min-width:0;font-size:14px"><button id="ug4exadd">빼 두기</button></div>
@@ -1122,6 +1122,65 @@ function setup() {
           const sts = q('#ugst'); if (sts) sts.value = String(p.bestG.start);
         });
         say(window.__pcStop ? '⏹ 중지 — 거기까지 짠 결과' : `✅ ${plans.length}칸 완료 (조합 ${evals}개 확인)`);
+      };
+      // ===== 🎒 누구를 아껴 둘까: 12개 테마마다 제일 좋은 팀을 찾고, 지금 칸보다 다음에 나올 테마에서 더 필요한 포켓몬을 골라 줌 =====
+      q('#ug4res').onclick = async () => {
+        if (busy4 || busy) return;
+        busy4 = true; window.__pcStop = false;
+        const say = t => { q('#ug4msg').textContent = t; }, out = q('#ug4out');
+        const ok = t => t.filter(m => isMega(m.id)).length <= 1 && apartOk(t), t2n = m => { const o = clone(m); return nm(o.id) + (o.shiny ? '★' : ''); };
+        try {
+          const slots = freshSlots(), checked = new Set([...ROOT.querySelectorAll('.ug4c')].filter(c => c.checked).map(c => +c.dataset.i));
+          const now = new Set(slots.filter(x => x.key && (checked.has(x.i) || x.busy)).map(x => x.key)), parked = new Set(slots.filter(x => x.key && !checked.has(x.i) && !x.busy).map(x => x.key).filter(k => !now.has(k)));
+          let sv = S; try { const raw = localStorage.getItem('gachamon-save-v1'); if (raw) { const j = JSON.parse(raw); if (j && j.under) sv = j; } } catch (e) {}
+          // 오늘 횟수를 다 썼으면 내일(갱신 뒤) 기준으로
+          const uc = A.CONFIG.UNDERGROUND, u0 = sv.under || {}, max = uc.PER_DAY + (uc.PER_BOUGHT || []).slice(0, u0.extra || 0).reduce((x, y) => x + y, 0);
+          let left = max; try { if (u0.day === U.dayKey()) left = Math.max(0, max - (u0.sent || 0)); } catch (e) {}
+          const tmr = left <= 0; if (tmr) left = max;
+          const draws = Math.max(0, left - now.size);  // 지금 칸을 보내고 나서 더 보낼 수 있는 횟수 = 새 테마를 볼 기회
+          const skip = tmr ? {} : usedToday(), best = new Map();
+          for (const m of own) { if (skip[m.uid]) continue; const o = clone(m), k = (o.rank || 0) * 1000 + (o.shiny ? 500 : 0) + o.level, c = best.get(o.id); if (!c || k > c.k) best.set(o.id, { m, k }); }
+          const cands = [...best.values()].map(x => x.m), PN = +q('#ug4q').value, byStr = cands.slice().sort((a, b) => strong(b) - strong(a));
+          if (cands.length < 3) { say('❌ 오늘 더 보낼 수 있는 포켓몬이 모자라'); return; }
+          const keys = THEMES.map(t => t.key).filter(k => !parked.has(k)), R = {};
+          for (let ti = 0; ti < keys.length; ti++) {
+            if (window.__pcStop) break;
+            const key = keys[ti], reps = repsOf(key), cache = new Map();
+            const sc = cands.map(m => { let v = 0; for (const id of reps) { try { v += A.Adventure.counterValue(clone(m), { id, level: 100, boss: false }) || 0; } catch (e) {} } return { m, v }; }).sort((a, b) => b.v - a.v);
+            const pool = sc.slice(0, PN).map(x => x.m); for (const m of byStr) { if (pool.length >= PN + 5) break; if (!pool.includes(m)) pool.push(m); }
+            const rec = window.__ugRecs()[key], rm = rec ? rec.uids.map(u => cands.find(x => x.uid === u)).filter(Boolean) : []; rm.forEach(m => { if (!pool.includes(m)) pool.push(m); });
+            const ev = async t => { const k = t.map(m => m.uid).sort().join(','); if (!cache.has(k)) cache.set(k, { t: t.slice(), avg: (await runMany(t, key, 100, 3)).avg }); return cache.get(k); };
+            const deep = async v => { if (v.d == null) v.d = (await runMany(v.t, key, 100, 14, 2000)).avg; return v.d; };
+            // block에 든 포켓몬 없이 제일 좋은 팀
+            const solve = async (block, from, passes) => {
+              const P = pool.filter(m => m !== block); let team = from.filter(m => m !== block);
+              for (const m of P) { if (team.length >= 3) break; if (!team.includes(m) && ok([...team, m])) team.push(m); }
+              let cur = await ev(team);
+              for (let p = 0, imp = true; p < passes && imp; p++) { imp = false; for (let s = 0; s < team.length; s++) for (const c of P) { if (window.__pcStop) break; if (team.includes(c)) continue; const t = team.slice(); t[s] = c; if (!ok(t)) continue; const r = await ev(t); if (r.avg > cur.avg) { team = t; cur = r; imp = true; } } }
+              const top = [...cache.values()].filter(v => !v.t.includes(block)).sort((a, b) => b.avg - a.avg).slice(0, 4);
+              let b0 = null; for (const v of top) { if (window.__pcStop && b0) break; const d = await deep(v); if (!b0 || d > b0.d) b0 = v; }
+              return b0;
+            };
+            say(`🎒 테마 ${ti + 1}/${keys.length} ${TK[key] || key} · 제일 좋은 팀 찾는 중…`);
+            const b1 = await solve(null, rm.length === 3 && ok(rm) ? rm : [], 2), need = [];
+            for (const m of b1.t) { if (window.__pcStop) break; say(`🎒 테마 ${ti + 1}/${keys.length} ${TK[key] || key} · ${t2n(m)} 없을 때…`); const b2 = await solve(m, b1.t, 1); need.push({ m, g: Math.max(0, b1.d - b2.d) }); }
+            R[key] = { t: b1.t, d: b1.d, need };
+          }
+          const done = keys.filter(k => R[k]), later = done.filter(k => !now.has(k)), P = later.length ? 1 - Math.pow(1 - 1 / later.length, draws) : 0;
+          // 지금 칸에 쓰면 얻는 층 vs (나올 확률 × 그 테마에서 얻는 층)
+          const all = new Map(); for (const k of done) for (const n of R[k].need) { const r = all.get(n.m.uid) || { m: n.m, now: { g: 0 }, lat: { g: 0 } }, side = now.has(k) ? 'now' : 'lat'; if (n.g > r[side].g) r[side] = { g: n.g, k }; all.set(n.m.uid, r); }
+          const keep = [...all.values()].map(r => ({ ...r, w: P * r.lat.g })).filter(r => r.lat.g >= 8 && r.w > r.now.g + 3).sort((a, b) => b.w - a.w).slice(0, 9);
+          const use = [...all.values()].filter(r => r.now.g >= 5 && !keep.some(x => x.m === r.m)).sort((a, b) => b.now.g - a.now.g);
+          const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), had = exMap();
+          out.innerHTML = `<div style="border-top:1px solid #cde5d2;padding:6px 0;font-size:13px"><b>🎒 아껴 두면 좋은 포켓몬</b> <span style="font-size:12px;color:#666">(${tmr ? '오늘은 다 보내서 내일 기준 · ' : ''}남은 탐사 ${left}번 · 지금 칸 다음에 특정 테마가 나올 확률 약 ${Math.round(P * 100)}%)</span>`
+            + (keep.length ? keep.map(r => `<div style="margin:3px 0"><b>${esc(t2n(r.m))}</b> → <b style="color:#15803d">${TK[r.lat.k] || r.lat.k}</b>에서 +${Math.round(r.lat.g)}층${r.now.k ? ` <span style="color:#666">(지금 ${TK[r.now.k] || r.now.k}에선 +${Math.round(r.now.g)}층)</span>` : ''} <button class="ug4kp" data-u="${esc(r.m.uid)}"${had[r.m.uid] ? ' disabled' : ''}>${had[r.m.uid] ? '빼 둠' : '빼 두기'}</button></div>`).join('') : '<div>따로 아껴 둘 포켓몬은 없어. 지금 칸에 다 써도 돼</div>')
+            + (use.length ? `<div style="margin-top:6px"><b>👍 지금 칸에 쓰면 좋은 포켓몬</b><br>${use.map(r => `${esc(t2n(r.m))} <span style="color:#666">(${TK[r.now.k] || r.now.k} +${Math.round(r.now.g)}층)</span>`).join(' · ')}</div>` : '')
+            + `<div style="margin-top:6px"><b>테마별 제일 좋은 팀</b> <span style="font-size:11px;color:#666">(테마마다 따로 짠 거라 서로 겹칠 수 있어 · 100층 시작)</span></div>`
+            + done.slice().sort((a, b) => R[b].d - R[a].d).map(k => `<div style="font-size:12px;margin:2px 0">${now.has(k) ? '📍' : ''}<b>${TK[k] || k} ${Math.round(R[k].d)}층</b> · ${R[k].need.length ? R[k].need.map(n => `${esc(t2n(n.m))}<span style="color:#888"> +${Math.round(n.g)}</span>`).join(' · ') : R[k].t.map(m => esc(t2n(m))).join(' · ')}</div>`).join('')
+            + `<div style="font-size:11px;color:#666;margin-top:4px">+층 = 그 포켓몬이 없을 때 제일 좋은 팀보다 얼마나 더 가는지 · 📍 = 지금 체크한 칸 · 체크를 뺀 칸의 테마는 세워 둔 걸로 보고 계산에서 빼 · 내 포켓몬만으로 계산했고 운 때문에 5층 안팎은 바뀔 수 있어 · 빼 두면 '체크한 칸 짜기'에서 빠져. 그 테마가 나오면 조건 칸에서 다시 넣어 줘</div></div>`;
+          qa('.ug4kp').forEach(b => b.onclick = () => { exSave([...exList(), b.dataset.u]); drawEx(); b.disabled = true; b.textContent = '빼 둠'; });
+          say(window.__pcStop ? '⏹ 중지 — 거기까지 본 결과' : `✅ 테마 ${done.length}개 확인 완료`);
+        } catch (e) { say('❌ ' + String(e).slice(0, 80)); } finally { busy4 = false; }
       };
     }
   })();
