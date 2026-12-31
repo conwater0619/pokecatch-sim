@@ -2213,6 +2213,7 @@
       <div id="sqout" style="font-size:13px"></div>`;
     host.appendChild(w);
     const q = s => ROOT.querySelector(s);
+    const own2 = id => { const sv = readSv(), L = [...(sv.mons || []), ...(((sv.pension || {}).mons) || []).map(x => x.mon)].filter(m => m && m.id === id); return L.sort((a, b2) => (b2.rank || 0) - (a.rank || 0))[0] || null; };
     const run = () => {
       const sv = readSv(), T = sv.trainer || {}, M = sv.mega || {};
       const F = (g, k, d = 0) => H(`${T.since ?? ''}:${T.id ?? ''}|${g}|${k}|${d}`);
@@ -2248,6 +2249,21 @@
         const inn = eggs.filter(e => Number.isInteger(e.k)).map(e => { const rt = x => (x.sp ? (+x.sp === 2 ? PC.SHINY_PARENT_RATE || 1 / 16 : PC.SHINY_PARENT_RATE_OLD || .1) : PC.SHINY_RATE || 1 / 512) * (x.bx ? bm : 1) * (x.sd || 1); return `${nm(e.id)} ${F('egg', e.k) < rt(e) ? '✨<b>이로치</b>' : '일반'}${e.two && Number.isInteger(e.two.k) ? ` (쌍둥이 ${F('egg', e.two.k) < rt({ ...e, bx: e.two.bx }) ? '✨<b>이로치</b>' : '일반'})` : ''}`; });
         h += `<div style="margin:8px 0 4px;font-weight:700">🥚 알 이로치 <span style="font-weight:400;font-size:11px;color:#666">지금까지 낳은 알 ${laid.toLocaleString()}개${mul > 1 ? ` · 메타몽★ ×${mul}` : ''}</span></div>${inn.length ? `<div style="background:#fff;border-radius:8px;padding:6px 8px;font-size:12px;margin-bottom:4px">부화 중: ${inn.join(', ')}</div>` : ''}${tbl(el)}
         <div style="font-size:11px;color:#666;margin:2px 0 6px">"N번째로 <b>낳는</b> 알"이야. 부모랑 루베열매는 알을 낳는 순간에 맞춰져 있어야 해. 부모를 여럿 넣으면 그중 하나가 뽑히는데, "뽑히는 부모 칸 1 · 2 · 3"은 부모가 2 · 3 · 4마리일 때 몇 번째 애가 뽑히는지야. 쌍둥이가 나오면 번호를 하나 더 써. 메타몽을 바꾸면 결과가 달라져.</div>`;
+      }
+      // 1.3) 지라치 소원 · 화석 — 소원은 빈 횟수(prep.wishes), 화석·선물 교환 포켓몬은 fossilN으로 정해짐
+      {
+        const W = (((A.CONFIG || {}).PENSION || {}).SUPPORTS || {}).wish;
+        if (W && W.gifts && W.rare) {
+          const NMW = { money: n => `돈 ${(n / 1e4).toLocaleString()}만`, 'rare-candy': n => `이상한사탕 ${n}개`, 'exp-candy-big': n => `경험사탕 빅 ${n}개`, geode: n => `<b>${['흔한', '조금 드문', '드문', '전설', '지존'][Math.min(4, n)]} 원석</b>`, hatch: () => '알 즉시 부화', 'belue-berry': n => `루베열매 ${n}개`, 'starf-berry': n => `스타열매 ${n}개`, 'golden-razz-berry': n => `금색라즈열매 ${n}개`, 'berry-sitrus': n => `자뭉열매 ${n}개`, levels: n => `맡긴 애들 레벨 +${n}`, egg: () => '✨<b style="color:#16a34a">이로치 알</b>' };
+          const made = Math.max(0, Math.floor(+((sv.pension || {}).prep || {}).wishes || 0)), ji = own2(385);
+          const seq = M => { const L = Object.entries(W.gifts).filter(([, g]) => g.w[M] > 0), sum = f => L.reduce((a, [k, g]) => a + (W.rare.includes(k) === f ? g.w[M] : 0), 0), q2 = (100 - sum(true)) / (sum(false) || 1), T = L.map(([k, g]) => [k, g.n[M], W.rare.includes(k) ? g.w[M] : g.w[M] * q2]), tot = T.reduce((a, x) => a + x[2], 0), o = []; for (let p = made + 1; p <= made + 15; p++) { let r = F('wish', p) * tot; const f = T.find(x => (r -= x[2]) < 0) || T[0]; o.push((NMW[f[0]] || (n => `${f[0]} ${n}`))(f[1])); } return o; };
+          const rk = ji ? Math.min(5, +ji.rank || 0) : 0, a = seq(rk), b = seq(5);
+          h += `<div style="margin:8px 0 4px;font-weight:700">🌠 지라치 소원 <span style="font-weight:400;font-size:11px;color:#666">키우미집 도우미로 넣으면 ${W.v}시간마다 1번 · 지금까지 ${made}번 빌었어${ji ? '' : ' · 지라치 없음'}</span></div>
+          <details><summary style="font-size:12px">앞으로 15번 보기</summary><table style="border-collapse:collapse;font-size:12px;width:100%"><tr style="color:#666;font-size:11px"><td></td>${rk < 5 ? `<td>${rk}랭 (지금)</td>` : ''}<td>5랭${rk === 5 ? ' (지금)' : '이면'}</td></tr>${b.map((x, i) => `<tr style="border-top:1px solid #eee9fb"><td style="padding:3px 6px 3px 0;white-space:nowrap"><b>${i + 1}번째</b></td>${rk < 5 ? `<td style="padding:3px 6px 3px 0">${a[i]}</td>` : ''}<td>${x}</td></tr>`).join('')}</table></details>
+          <div style="font-size:11px;color:#666;margin:2px 0 6px">랭크가 바뀌면 같은 번호라도 받는 게 달라져. 소원을 빌면 다음 소원까지 도우미 자리에서 못 빼.</div>`;
+        }
+        const fn = Math.max(0, Math.floor(+sv.fossilN || 0)), fl = []; for (let k = fn; k < fn + 30000 && fl.length < 4; k++) { const v = F('fossil', k); if (v < 1 / 1024) fl.push(row(`<b>${(k - fn + 1).toLocaleString()}번째</b>`, v < 1 / 2048 ? '<b style="color:#16a34a">어디서든</b>' : '그 지방 도감을 다 채웠을 때')); }
+        h += `<div style="margin:8px 0 4px;font-weight:700">🦴 화석·선물 교환 이로치 <span style="font-weight:400;font-size:11px;color:#666">지금까지 ${fn.toLocaleString()}마리 (지하에서 나온 화석 포켓몬도 포함)</span></div>${fl.length ? tbl(fl) : '가까운 시일엔 없어'}`;
       }
       // 1.5) 보스 포획 (v0.6.40부터 고정) — 볼을 던질 때마다 bossN이 1씩 오르고, 그 번호로 성공이 정해짐. 이로치·첫 포획이 같은 번호를 씀
       {
