@@ -2118,17 +2118,29 @@
         <label style="font-size:12px">미리보기 <select id="sllook"><option>200</option><option selected>500</option><option>1000</option></select>판</label>
         <button id="slrun">계산</button></div>
       <div id="slbets" style="display:flex;gap:4px 10px;flex-wrap:wrap;align-items:center;margin:6px 0;font-size:13px"><b style="font-size:12px">쓸 배율</b>${BETS.map(b => `<label style="display:inline-flex;align-items:center;gap:3px;padding:4px 0"><input type="checkbox" class="slbet" value="${b}"${(window.__slOff || []).includes(b) ? '' : ' checked'}> ×${b}</label>`).join('')}<button id="slall" style="font-size:12px">전부 켜기</button></div>
+      <div id="sltot"></div>
       <div id="slout" style="font-size:13px"></div>
       <div style="font-size:11px;color:#666;margin-top:6px">[계산]을 누를 때마다 이 브라우저의 최신 세이브를 다시 읽어 (새로고침 필요 없음). 다른 기기에서 돌렸으면 그 기기 세이브가 넘어온 뒤에 계산해 · 앱은 세이브를 다시 붙여넣기. 중간에 다른 배팅·줄 수로 한 판이라도 돌리면 그 조합의 순서만 한 칸 넘어가.</div>`;
     host.appendChild(w);
+    // 지금까지 슬롯에 쓴 돈·번 코인 (게임이 세이브에 적어 두는 누적 기록)
+    const total = sv => {
+      const n = (sv.casino && sv.casino.n) || {}, sq = n.sq || {}, spent = +n.spent || 0, won = +n.won || 0, spins = +n.spins || 0;
+      if (!spins) { q('#sltot').innerHTML = '<div style="font-size:12px;color:#666;margin:6px 0">아직 슬롯을 돌린 기록이 없어.</div>'; return; }
+      const big = m => m >= 1e8 ? `${(m / 1e8).toFixed(2)}억` : m >= 1e4 ? `${fmt(m / 1e4)}만` : fmt(m);
+      const rows = BETS.map(b => [b, Math.floor(+sq[`${b}x3`] || 0)]).filter(x => x[1]);
+      q('#sltot').innerHTML = `<div style="background:#fff;border:1px solid #f1dfb8;border-radius:8px;padding:8px 10px;margin:6px 0;font-size:13px"><b>💸 지금까지 슬롯에 쓴 돈</b><div style="font-size:20px;font-weight:800;color:#dc2626">${fmt(spent)}원</div>
+        <div>${fmt(spins)}판 · 받은 코인 <b>${fmt(won)}</b>개${won ? ` · 코인 1개에 평균 <b>${fmt(spent / won)}원</b>` : ''}</div>
+        ${rows.length ? `<details style="margin-top:4px"><summary style="font-size:12px">배율별로 보기</summary><div style="font-size:12px;color:#444">${rows.map(([b, c]) => `×${b}: ${fmt(c)}판 · ${big(c * 2500 * b)}원`).join('<br>')}<br><span style="color:#888">순번 기록이 생기기 전에 돌린 판은 배율별엔 안 들어가</span></div></details>` : ''}</div>`;
+    };
     const betsOn = () => [...w.querySelectorAll('.slbet')].filter(c => c.checked).map(c => +c.value);
     const betChange = () => { const on = betsOn(); window.__slOff = BETS.filter(b => !on.includes(b)); if (q('#slout').innerHTML) q('#slrun').click(); };
     w.querySelectorAll('.slbet').forEach(c => { c.onchange = betChange; });
+    try { total(readSave()); } catch (e) {}
     q('#slall').onclick = () => { w.querySelectorAll('.slbet').forEach(c => { c.checked = true; }); betChange(); };
     q('#slrun').onclick = () => {
       const USE = betsOn();
       if (!USE.length) { q('#slout').innerHTML = '<div style="color:#dc2626">배율을 하나 이상 체크해 줘.</div>'; return; }
-      const sv = readSave();
+      const sv = readSave(); total(sv);
       const sq = (sv.casino && sv.casino.n && sv.casino.n.sq) || {};
       const money = +sv.money || 0;
       const coins = (() => { try { return (sv.items && (sv.items.coin || sv.items['coin'])) || G.itemCount('coin'); } catch (e) { return 0; } })();
