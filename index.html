@@ -1854,7 +1854,7 @@ function setup() {
     const w = document.createElement('div');
     w.id = 'secSL'; w.style.cssText = 'margin-top:12px;padding:8px;background:#fff7e6;border-radius:8px';
     w.innerHTML = `<b>게임코너 슬롯 계산기</b>
-      <div style="font-size:12px;color:#555;margin:4px 0">슬롯 결과는 <b>배팅 × 줄 수</b> 조합마다 정해진 순서대로 나와 (고정 난수). 그래서 조합마다 다음에 뭐가 나올지 미리 계산할 수 있어. 한 판 값은 2,500원 × 배팅이고, 줄 수는 값이 똑같아서 보통 5줄이 이득이야.</div>
+      <div style="font-size:12px;color:#555;margin:4px 0">슬롯 결과는 <b>배율마다</b> 정해진 순서대로 나와 (고정 난수). 그래서 다음에 뭐가 나올지 미리 계산할 수 있어. 한 판 값은 2,500원 × 배율이야.</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0">
         <label style="font-size:12px">목표 코인 <input id="slgoal" type="number" min="0" step="100" value="5000" style="width:80px"></label>
         <label style="font-size:12px">쓸 돈 최대 <input id="slbud" type="number" min="0" step="1000000" style="width:110px" placeholder="비우면 가진 돈"></label>
@@ -1863,7 +1863,7 @@ function setup() {
       <div id="slbets" style="display:flex;gap:4px 10px;flex-wrap:wrap;align-items:center;margin:6px 0;font-size:13px"><b style="font-size:12px">쓸 배율</b>${BETS.map(b => `<label style="display:inline-flex;align-items:center;gap:3px;padding:4px 0"><input type="checkbox" class="slbet" value="${b}"${(window.__slOff || []).includes(b) ? '' : ' checked'}> ×${b}</label>`).join('')}<button id="slall" style="font-size:12px">전부 켜기</button></div>
       <div id="sltot"></div>
       <div id="slout" style="font-size:13px"></div>
-      <div style="font-size:11px;color:#666;margin-top:6px">[계산]을 누를 때마다 이 브라우저의 최신 세이브를 다시 읽어 (새로고침 필요 없음). 다른 기기에서 돌렸으면 그 기기 세이브가 넘어온 뒤에 계산해 · 앱은 세이브를 다시 붙여넣기. 중간에 다른 배팅·줄 수로 한 판이라도 돌리면 그 조합의 순서만 한 칸 넘어가.</div>`;
+      <div style="font-size:11px;color:#666;margin-top:6px">[계산]을 누를 때마다 이 브라우저의 최신 세이브를 다시 읽어 (새로고침 필요 없음). 다른 기기에서 돌렸으면 그 기기 세이브가 넘어온 뒤에 계산해 · 앱은 세이브를 다시 붙여넣기. 중간에 다른 배율로 한 판이라도 돌리면 그 배율의 순서만 한 칸 넘어가.</div>`;
     host.appendChild(w);
     // 지금까지 슬롯에 쓴 돈·번 코인 (게임이 세이브에 적어 두는 누적 기록)
     const total = sv => {
@@ -1927,14 +1927,14 @@ function setup() {
         return `<tr><td>×${s.bet}</td><td style="text-align:right">${s.n0}</td><td>${i7 >= 0 ? `${i7 + 1}판째 (+${fmt(220 * s.bet)})` : '-'}</td><td>${ib >= 0 ? `${ib + 1}판째` : '-'}</td><td style="font-size:11px">${first10}</td></tr>`;
       }).join('');
       q('#slout').innerHTML = `
-        <div style="margin:4px 0">돈 <b>${fmt(money)}</b>원 · 코인 <b>${fmt(coins)}</b> · 그냥 5줄로 아무렇게나 돌리면 평균 ${per(avg5)}</div>
+        <div style="margin:4px 0">돈 <b>${fmt(money)}</b>원 · 코인 <b>${fmt(coins)}</b> · 그냥 아무렇게나 돌리면 평균 ${per(avg5)}</div>
         <div style="margin:8px 0 4px;font-weight:700;color:#b45309">🎯 코인 ${fmt(goal)}개 모으는 제일 싼 순서${USE.length < BETS.length ? ` <span style="font-weight:400;font-size:11px;color:#666">(${USE.map(b => '×' + b).join(' ')}만 써서)</span>` : ''}</div>
-        ${plan.length ? plan.map((p, i) => `<div style="border-top:1px solid #f1dfb8;padding:5px 0"><b>${i + 1}.</b> 배팅 <b>×${p.s.bet}</b> · <b>${NL[p.s.ua]}줄</b>로 <b>${p.k}판</b> 돌리기 <span style="color:#666;font-size:12px">(${p.s.n0 + p.from + 1}~${p.s.n0 + p.from + p.k}번째)</span><br><span style="font-size:12px">돈 -${fmt(p.cost)} → 코인 +${fmt(p.gain)} · ${per(p.e)}${p.bigs.length ? ` · 🎰 ${p.bigs.slice(0, 3).join(', ')}` : ''}</span></div>`).join('')
+        ${plan.length ? plan.map((p, i) => `<div style="border-top:1px solid #f1dfb8;padding:5px 0"><b>${i + 1}.</b> 배율 <b>×${p.s.bet}</b>로 <b>${p.k}판</b> 돌리기 <span style="color:#666;font-size:12px">(${p.s.n0 + p.from + 1}~${p.s.n0 + p.from + p.k}번째)</span><br><span style="font-size:12px">돈 -${fmt(p.cost)} → 코인 +${fmt(p.gain)} · ${per(p.e)}${p.bigs.length ? ` · 🎰 ${p.bigs.slice(0, 3).join(', ')}` : ''}</span></div>`).join('')
           + `<div style="border-top:2px solid #f1dfb8;padding:5px 0"><b>합계</b> 돈 -${fmt(totCost)} → 코인 +${fmt(got)} (${per(got / Math.max(1, totCost) * 2500)})${got < goal ? ` · ⚠ 미리보기 ${LOOK}판 안에선 목표까지 못 가. 미리보기를 늘리거나 돈을 더 써야 해` : ''}</div>`
           : '<div>돈이 부족하거나 고른 배율로는 미리보기 안에 코인이 나오는 판이 없어.</div>'}
-        <div style="font-size:11px;color:#666">순서대로만 돌리면 돼. 같은 배팅·줄 수 조합 안에선 앞 판을 건너뛸 수 없어서, 대박 앞에 있는 꽝 판 값까지 계산에 들어가 있어.</div>
-        <div style="margin:10px 0 4px;font-weight:700">5줄 기준 배팅별 다음 대박</div>
-        <table style="width:100%;font-size:12px;border-collapse:collapse"><tr style="color:#666"><td>배팅</td><td style="text-align:right">지금까지</td><td>다음 777</td><td>다음 BAR</td><td>다음 10판 (5줄 코인 × 배팅 전)</td></tr>${next}</table>`;
+        <div style="font-size:11px;color:#666">순서대로만 돌리면 돼. 같은 배율 안에선 앞 판을 건너뛸 수 없어서, 대박 앞에 있는 꽝 판 값까지 계산에 들어가 있어.</div>
+        <div style="margin:10px 0 4px;font-weight:700">배율별 다음 대박</div>
+        <table style="width:100%;font-size:12px;border-collapse:collapse"><tr style="color:#666"><td>배율</td><td style="text-align:right">지금까지</td><td>다음 777</td><td>다음 BAR</td><td>다음 10판 (배율 곱하기 전 코인)</td></tr>${next}</table>`;
     };
   })();
 
