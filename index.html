@@ -2365,6 +2365,7 @@ function setup() {
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><input id="prmon" list="${(document.getElementById('pcdl') || document.getElementById('mons') || {}).id || 'pcdl'}" placeholder="포켓몬 고르기" style="flex:1 1 100%;min-width:0;font-size:14px">
         <select id="prfoe"><option value="all">일반 + 보스</option><option value="wild">일반 포켓몬 상대</option><option value="boss">전설 보스 상대</option></select>
         <button id="prrun" style="font-weight:700">계산</button> <span id="prmsg" style="font-size:12px;align-self:center"></span></div>
+      <div id="prrb" style="margin-top:10px;padding:9px 10px;border:1px solid #f4cfe2;border-radius:12px;background:#fffafd" hidden></div>
       <div id="prout" style="font-size:13px"></div>
       <div style="font-size:11px;color:#666;margin-top:6px">전투력 = 쓰러질 때까지 상대를 총 얼마나 때리는지(게임이 팀 추천에 쓰는 점수). 최종 진화 포켓몬과 전설을 전부 상대해 본 평균이고, 지금 상태가 100이야. 누가 먼저 때리는지(스피드)는 이 점수에 안 들어가서, '실제 전투로 확인'을 눌러 보는 게 정확해 · 포록은 두 능력까지 올릴 수 있고 합쳐서 +20%, 싫어하는 맛은 -20%</div>`;
     host.appendChild(w);
@@ -2380,6 +2381,26 @@ function setup() {
     };
     // 지금 상태에서 그 능력만 계속 먹이면 몇 개 더 필요한지 (게임의 먹이기 규칙 그대로)
     const need = (t, k) => { if (!TS || !TS.feed || !t || !t.h || t.h === k) return null; let c = cp(t), n = 0; while (n < 80) { if ((c.up[k] || 0) >= 24.999) return n; const r = TS.feed(c, k); if (!r || !r.t) return r && r.no === 'max' ? n : null; c = r.t; n++; } return null; };
+    // 🌈 무지개 포록: 포켓몬마다 먹인 개수(td)로 결과가 정해져 있음 — 게임의 뽑기 함수(TASTES.draw)를 그 번호로 그대로 돌림
+    if (TS && TS.draw && G.fixedRoll) {
+      const box = q('#prrb'), opt = (sel) => K.map(k => `<option value="${k}"${k === sel ? ' selected' : ''}>${KN[k]}</option>`).join(''); let last = '';
+      const top = t => K.filter(k => t && t.up && t.up[k] > 0).sort((a, b) => t.up[b] - t.up[a])[0];
+      const paintRb = (up, dn) => {
+        const m = byLabel.get(q('#prmon').value.trim()); if (!m || isGuest(m)) { box.hidden = true; last = ''; return; }
+        const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m)), st = (G.DEX[o.id] || {}).stats || {}, td = Math.max(0, Math.floor(+o.td || 0)), phys = (st.atk || 0) >= (st.spa || 0);
+        up = up || (phys ? 'atk' : 'spa'); dn = dn || (phys ? 'spa' : 'atk'); last = m.uid;
+        let t = o.taste || null, both = 0, hate = null; const seq = [];
+        for (let n = 1; n <= 300 && !(both && seq.length >= 8); n++) { let i = 0; t = TS.draw(t, () => G.fixedRoll('taste', `${o.uid}:${td + n - 1}`, i++)); const a = top(t); if (seq.length < 8) seq.push([n, a, t.h]); if (t.h === dn && !hate) hate = [n, need(t, up)]; if (t.h === dn && a === up && !both) both = n; }
+        const now = o.taste && o.taste.h === dn ? need(o.taste, up) : null, stock = +((S.items || {})['mystery-candy']) || 0;
+        box.hidden = false; box.innerHTML = `<b>🌈 무지개 포록 순서</b> <span style="font-size:11px;color:#666">지금까지 ${td}개 먹음 · 가진 것 ${stock}개</span>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0;font-size:12px">올릴 능력 <select id="prup">${opt(up)}</select> 내릴 능력 <select id="prdn">${opt(dn)}</select></div>
+          ${up === dn ? '<div>올릴 능력이랑 내릴 능력은 달라야 해.</div>' : `<div style="font-size:13px;line-height:1.7">${now != null ? `지금도 내릴 능력은 맞아 → ${FV[up]} 포록 <b>${now}개</b>면 +20%<br>` : ''}${hate ? `<b>${hate[0]}개째</b>에 내릴 능력이 맞아${hate[1] != null ? ` → 그다음 ${FV[up]} 포록 <b>${hate[1]}개</b>면 +20%` : ''}<br>` : ''}${both ? `<b style="color:#16a34a">${both}개째</b>에 올릴 능력까지 둘 다 맞아` : '300개 안에는 둘 다 맞는 게 없어'}</div>`}
+          <details style="margin-top:4px"><summary style="font-size:12px">앞으로 8개 결과</summary><div style="font-size:12px;line-height:1.7">${seq.map(([n, a, h]) => `${n}개째: ${KN[a] || '-'}↑ ${KN[h]}↓`).join('<br>')}</div></details>
+          <div style="font-size:11px;color:#666;margin-top:4px">무지개 포록은 먹일 때마다 맛이 통째로 새로 뽑혀. 순서는 포켓몬마다 정해져 있어서, 다른 애한테 먹여도 얘 순서는 안 바뀌어.</div>`;
+        const ch = () => paintRb(q('#prup').value, q('#prdn').value); q('#prup').onchange = ch; q('#prdn').onchange = ch;
+      };
+      q('#prmon').addEventListener('change', () => paintRb());
+    }
     let busy = false;
     q('#prrun').onclick = async () => {
       if (busy) return; const m = byLabel.get(q('#prmon').value.trim()); if (!m) { q('#prmsg').textContent = '❌ 목록에서 골라줘'; return; }
