@@ -101,7 +101,16 @@
   const own = G.ownedMons().filter(m => G.DEX[m.id]);
   const nm = id => G.DEX[id]?.name || ('#' + id);
   const inBox = m => S.mons.some(x => x.uid === m.uid);
-  const label = m => { const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m)); return `${nm(o.id)}${o.shiny ? '★' : ''} L${o.level} R${o.rank || 0}${o.taste ? ' 맛' : ''}${/^pcguest-/.test(o.uid) ? ' 🤝빌림' : inBox(m) ? '' : ' (박스밖)'} ·${o.uid.slice(-4)}`; };
+  // 칸에 뜨는 이름: '메타그로스★ 5랭' (100레벨이 아니면 레벨도). 똑같은 이름이 또 있으면 뒤에 (2), (3)
+  const LBL = new Map(), LBU = new Map();
+  const label = m => {
+    const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m));
+    const k = `${nm(o.id)}${o.shiny ? '★' : ''}${o.level < 100 ? ' Lv.' + o.level : ''}${o.rank ? ' ' + o.rank + '랭' : ''}${/^pcguest-/.test(o.uid) ? ' 🤝' : ''}`;
+    const c = LBL.get(o.uid); if (c && c.k === k) return c.v;
+    if (c) LBU.delete(c.v);
+    let v = k; for (let i = 2; LBU.has(v); i++) v = `${k} (${i})`;
+    LBU.set(v, o.uid); LBL.set(o.uid, { k, v }); return v;
+  };
   const byLabel = new Map(own.map(m => [label(m), m]));
   const sorted = [...own].sort((a, b) => (b.rank || 0) - (a.rank || 0) || (b.shiny ? 1 : 0) - (a.shiny ? 1 : 0) || b.level - a.level);
   // 친구한테 빌렸다고 치는 가상 포켓몬 (팀당 1마리)
@@ -121,7 +130,7 @@
     return { people: Array.isArray(L) ? L.length : 0, n: FRIENDS.length, at };
   };
   const isGuest = m => /^pcguest-/.test(m.uid);
-  const guestSync = () => { for (const g of GUESTS) { BASE.set(g.uid, JSON.stringify(g)); byLabel.set(label(g), g); } const dl = document.getElementById('pcdl'); if (dl) dl.innerHTML = [...GUESTS, ...sorted].map(m => `<option value="${label(m)}">`).join(''); };
+  const guestSync = () => { for (const g of GUESTS) { BASE.set(g.uid, JSON.stringify(g)); byLabel.set(label(g), g); } };
   const pick = (id, sh) => { const c = own.filter(m => m.id === id); const m = c.find(x => !!x.shiny === sh) || c[0]; return m ? label(m) : ''; };
 
   const sel = (opts, cls) => `<select class="${cls}" style="font-size:12px">${opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>`;
@@ -140,7 +149,7 @@
   <div style="margin-bottom:6px">팀 불러오기:
     <button class="pcpre" data-k="__cur">지금 내 팀</button>
   </div>
-  <datalist id="pcdl">${sorted.map(m => `<option value="${label(m)}">`).join('')}</datalist>
+  <datalist id="pcdl"></datalist>
   ${[0, 1, 2, 3, 4, 5].map(i => `<div style="display:flex;flex-wrap:wrap;gap:4px;margin:4px 0"><input class="pcm" list="pcdl" placeholder="${i + 1}번 (이름 입력해서 검색)" style="flex:1 1 100%;font-size:14px;min-width:0">${sel(rankOpts, 'pcr')}${sel(tasteOpts, 'pct')}<label title="추천할 때 고정" style="font-size:12px"><input type="checkbox" class="pcpin">📌</label></div>`).join('')}
   <div style="margin:6px 0;padding:8px;background:#f1f4ff;border-radius:8px"><b>자동 추천</b> <select id="pcrmode" style="font-size:12px"><option value="tier">앞으로 키울 걸 가정</option><option value="cur">지금 상태 그대로</option></select> <select id="pcrtgt" style="font-size:12px" title="이 승률만 넘으면 투자가 제일 적은 팀을 골라"><option value="0.1" selected>목표 10%↑</option><option value="0.3">30%↑</option><option value="0.5">50%↑</option><option value="0.7">70%↑</option><option value="0.9">90%↑</option></select> <select id="pcrq" style="font-size:12px"><option value="6">빠르게</option><option value="10" selected>보통</option><option value="16">꼼꼼히</option></select> <button id="pcrec">추천 찾기</button><div style="font-size:11px;color:#666"><span id="pcrmodehelp">앞으로 키울 걸 가정: 랭크를 단계까지 올리고 Lv100, 포켓블록 안 먹인 포켓몬은 최대(+20%)로 먹였다고 치고 계산해 · 목표 승률만 넘으면 투자(주얼→포켓블록)가 제일 적은 팀을 골라</span><br>📌 팀 칸 옆 핀을 체크하면 그 포켓몬은 고정하고 나머지 자리만 찾아 · 전설 1·메가 1 규칙 적용</div><div id="pcrecmsg" style="font-size:12px"></div><div id="pcrecout"></div></div>
   <div style="margin:8px 0"><button id="pcrun" style="background:#4a6cf7;color:#fff;border:0;border-radius:6px;padding:6px 16px;font-size:14px;cursor:pointer">시뮬 돌리기</button> <span id="pcprog"></span></div>
@@ -2152,7 +2161,7 @@
       sorted.length = 0; sorted.push(...[...own].sort((a, b) => (b.rank || 0) - (a.rank || 0) || (b.shiny ? 1 : 0) - (a.shiny ? 1 : 0) || b.level - a.level));
       // 칸에 들어 있던 포켓몬은 uid로 다시 맞춤
       const keep = [...ROOT.querySelectorAll('input[list]')].map(inp => { const m = byLabel.get(inp.value.trim()); return [inp, m && m.uid]; });
-      byLabel.clear(); for (const m of own) byLabel.set(label(m), m); guestSync();
+      byLabel.clear(); LBL.clear(); LBU.clear(); for (const m of own) byLabel.set(label(m), m); guestSync();
       guestSync();
       for (const [inp, uid] of keep) { if (!uid) continue; const m = own.find(x => x.uid === uid) || GUESTS.find(x => x.uid === uid); inp.value = m ? label(m) : ''; }
       q('#pcsyncmsg').innerHTML = `💾 세이브: ${hhmm()}에 다시 읽음 (포켓몬 ${own.length}마리)` + ageTxt(j);
@@ -2684,6 +2693,18 @@
       .pcui .pcslot button{padding:4px 9px;font-size:12px}
       .pcui #pcver{display:inline-block;background:var(--bg);border-radius:99px;padding:3px 11px;color:var(--sub)!important;margin-bottom:8px!important}
       .pcui #pcsync{background:#fff!important;border:1px solid var(--ln);border-radius:14px!important;padding:8px 10px!important}
+      .pcui input[list]::-webkit-calendar-picker-indicator{display:none!important}
+      .pcui input[list]{padding-right:28px!important;text-overflow:ellipsis;background-repeat:no-repeat,no-repeat!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236a7090' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"),var(--sp,none)!important;background-position:right 10px center,4px center!important;background-size:12px 8px,41px 34px!important;image-rendering:pixelated;cursor:pointer}
+      .pcui input[list].has{padding-left:48px!important;font-weight:700}
+      .pcui .pcslot input[list]{background-position:right 10px center,28px center!important}.pcui .pcslot input[list].has{padding-left:72px!important}
+      .pcui .pccb{position:fixed;z-index:2147483647;overflow-y:auto;overscroll-behavior:contain;background:#fff;border:1px solid #d5daee;border-radius:14px;box-shadow:0 10px 30px #1c214038;padding:5px;box-sizing:border-box}
+      .pcui .pccb .o{display:flex;align-items:center;gap:6px;padding:2px 8px 2px 4px;border-radius:10px;cursor:pointer;min-height:38px;font-size:14px}
+      .pcui .pccb .o:hover,.pcui .pccb .o.at{background:#eef0ff}.pcui .pccb .o.sel{background:#e3e7ff}
+      .pcui .pccb .o img,.pcui .pccb .o .ph{width:44px;height:36px;flex:none;image-rendering:pixelated;object-fit:contain}
+      .pcui .pccb .o b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.pcui .pccb .o em{color:#e0a100;font-style:normal;margin-left:1px}
+      .pcui .pccb .t{font-style:normal;font-size:11px;font-weight:700;color:#6a7090;background:#f0f2fa;border-radius:99px;padding:2px 7px;white-space:nowrap}.pcui .pccb .t.r{background:#5566f5;color:#fff}.pcui .pccb .t.g{background:#fbe6ff;color:#a21caf}
+      .pcui .pccb .clr{color:#d92d2d;font-size:12px;font-weight:700;padding-left:14px;min-height:32px}.pcui .pccb .no{padding:12px;color:#6a7090;font-size:13px}
+      .pcui .pcnm{white-space:nowrap}.pcui .pcnm img{width:30px;height:25px;image-rendering:pixelated;vertical-align:-7px;margin:-4px 1px -2px 0;object-fit:contain}
       .pcui table{border-radius:10px;overflow:hidden}.pcui summary{cursor:pointer;font-weight:600}
       .pcui h2{font-size:16px;margin:0 0 8px}
       @media(max-width:560px){.pcui .pctabs{grid-template-columns:repeat(4,1fr);gap:3px;padding:8px 6px}.pcui .pctabs button[data-s]{font-size:11px;letter-spacing:-.4px}.pcui .pctabs .ic{width:36px;height:36px}}
@@ -2716,6 +2737,73 @@
       if (b.dataset.s) { show(b.dataset.s); if (b.dataset.s === 'secMK' && window.__mkRefresh) window.__mkRefresh(); }
     };
     show(host.querySelector('#secDY') ? 'secDY' : 'secEL');
+  })();
+  // ===== 포켓몬 고르기 목록 + 이름 옆 도트 (그림은 게임 서버에서 그때그때 불러옴) =====
+  (() => {
+    const host = ROOT.querySelector('.pcui') || ROOT.body || ROOT;
+    const SP = (id, sh) => `https://pokecatch-online.app/assets/pokemon/${sh ? 'shiny/' : ''}${id}.png${A.ICON_REV || ''}`;
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+    const cho = s => [...s].map(c => { const k = c.charCodeAt(0) - 44032; return k >= 0 && k < 11172 ? CHO[Math.floor(k / 588)] : c; }).join('');
+    const hit = (name, t) => !t || name.includes(t) || (/^[ㄱ-ㅎ]+$/.test(t) && cho(name).includes(t));
+    const nameId = new Map(); for (const [id, d] of Object.entries(G.DEX)) if (d && d.name && (!nameId.has(d.name) || +id < nameId.get(d.name))) nameId.set(d.name, +id);
+    const base = m => { try { return JSON.parse(BASE.get(m.uid) || JSON.stringify(m)); } catch (e) { return m; } };
+    // 종 이름만 고르는 칸(빌린 포켓몬 추가)은 원래 목록을 옮겨 담고, 브라우저 기본 목록은 끔
+    const NAMES = new Map();
+    const itemsOf = inp => {
+      const id = inp.getAttribute('list');
+      if (id === 'pggdl') { const dl = host.querySelector('#pggdl') || document.getElementById('pggdl'); if (dl && dl.options.length) { NAMES.set(id, [...dl.options].map(o => o.value)); dl.innerHTML = ''; } return (NAMES.get(id) || []).map(n => ({ v: n, name: n, id: nameId.get(n), sh: 0, tags: '' })); }
+      return [...GUESTS, ...sorted].map(m => { const o = base(m);
+        return { v: label(m), name: nm(o.id), id: o.id, sh: !!o.shiny,
+          tags: (isGuest(m) ? '<i class="t g">빌림</i>' : inBox(m) ? '' : '<i class="t">박스 밖</i>') + (o.taste ? '<i class="t">블록</i>' : '') + (o.level < 100 ? `<i class="t">Lv.${o.level}</i>` : '') + (o.rank ? `<i class="t r">${o.rank}랭</i>` : '') }; });
+    };
+    const pop = document.createElement('div'); pop.className = 'pccb'; pop.style.display = 'none'; host.appendChild(pop);
+    let cur = null, rows = [], shown = 0, at = -1, typed = false, mute = false;
+    const place = () => { if (!cur) return; const r = cur.getBoundingClientRect(), vh = (window.visualViewport ? visualViewport.height + visualViewport.offsetTop : innerHeight), dn = vh - r.bottom - 10, up = r.top - 10, d = dn >= 200 || dn >= up;
+      if (r.bottom < 0 || r.top > vh) return close();
+      const wd = Math.max(r.width, 230); pop.style.width = wd + 'px'; pop.style.left = Math.max(6, Math.min(r.left, innerWidth - wd - 6)) + 'px'; pop.style.maxHeight = Math.min(340, Math.max(120, d ? dn : up)) + 'px';
+      if (d) { pop.style.top = r.bottom + 4 + 'px'; pop.style.bottom = 'auto'; } else { pop.style.top = 'auto'; pop.style.bottom = innerHeight - r.top + 4 + 'px'; } };
+    const more = () => { const h = rows.slice(shown, shown + 60).map((x, i) => `<div class="o${x.v === cur.value ? ' sel' : ''}" data-i="${shown + i}">${x.id ? `<img loading="lazy" alt="" src="${SP(x.id, x.sh)}">` : '<span class="ph"></span>'}<b>${esc(x.name)}${x.sh ? '<em>★</em>' : ''}</b>${x.tags}</div>`).join(''); shown += 60; pop.insertAdjacentHTML('beforeend', h); };
+    const draw = () => { const t = typed ? cur.value.replace(/★/g, '').trim() : ''; const all = itemsOf(cur); rows = all.filter(x => hit(x.name, t) || x.v.includes(t));
+      if (t) rows.sort((a, b) => (b.name === t) - (a.name === t) || b.name.startsWith(t) - a.name.startsWith(t));
+      shown = 0; at = -1; pop.innerHTML = cur.value ? '<div class="o clr" data-i="x">✕ 이 칸 비우기</div>' : ''; if (!rows.length) pop.innerHTML += '<div class="no">맞는 포켓몬이 없어</div>'; more(); pop.scrollTop = 0; };
+    const close = () => { pop.style.display = 'none'; cur = null; };
+    const open = inp => { if (cur === inp && pop.style.display !== 'none') return; cur = inp; typed = false; pop.style.display = 'block'; draw(); place(); };
+    const set = (inp, v) => { mute = true; inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); mute = false; paint(inp); };
+    const choose = i => { const inp = cur; if (!inp) return; set(inp, i === 'x' ? '' : rows[+i].v); close(); inp.blur(); };
+    const isCb = e => e && e.matches && e.matches('input[list]');
+    host.addEventListener('focusin', e => { if (isCb(e.target)) { e.target.autocomplete = 'off'; e.target.select(); open(e.target); } });
+    host.addEventListener('click', e => { if (isCb(e.target)) open(e.target); });
+    host.addEventListener('input', e => { if (mute || !isCb(e.target)) return; open(e.target); typed = true; draw(); place(); });
+    host.addEventListener('keydown', e => { if (!cur || e.target !== cur || e.isComposing) return;
+      if (e.key === 'Escape') { close(); return; }
+      if (e.key === 'Enter') { if (at >= 0 || (typed && rows.length)) { e.preventDefault(); choose(Math.max(0, at)); } return; }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; e.preventDefault();
+      at = Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); while (at >= shown) more();
+      pop.querySelectorAll('.at').forEach(x => x.classList.remove('at')); const n = pop.querySelector(`[data-i="${at}"]`); if (n) { n.classList.add('at'); n.scrollIntoView({ block: 'nearest' }); } });
+    // 이름만 다 치고 다른 데를 눌러도 알아서 맞는 포켓몬으로
+    host.addEventListener('focusout', e => { const inp = e.target; if (!isCb(inp)) return; setTimeout(() => { if (cur === inp) close(); const v = inp.value.trim(); if (!v || inp.getAttribute('list') === 'pggdl' || byLabel.has(v)) return;
+      const t = v.replace(/★/g, '').trim(), sh = v.includes('★'), c = itemsOf(inp).filter(x => x.name === t && (!sh || x.sh)); const one = c[0] || (() => { const k = itemsOf(inp).filter(x => hit(x.name, t)); return new Set(k.map(x => x.name)).size === 1 ? k[0] : null; })(); if (one) set(inp, one.v); }, 120); });
+    pop.addEventListener('mousedown', e => e.preventDefault());
+    pop.addEventListener('click', e => { const o = e.target.closest('[data-i]'); if (o) choose(o.dataset.i); });
+    pop.addEventListener('scroll', () => { if (pop.scrollTop + pop.clientHeight > pop.scrollHeight - 120 && shown < rows.length) more(); });
+    window.addEventListener('scroll', e => { if (cur && e.target !== pop) place(); }, true); window.addEventListener('resize', place); if (window.visualViewport) visualViewport.addEventListener('resize', place);
+    // 칸 안에도 고른 포켓몬 도트
+    const paint = inp => { const v = inp.value.trim(); if (inp.__cbv === v) return; inp.__cbv = v; const m = byLabel.get(v), o = m && base(m), id = o ? o.id : inp.getAttribute('list') === 'pggdl' ? nameId.get(v) : 0;
+      inp.classList.toggle('has', !!id); inp.style.setProperty('--sp', id ? `url("${SP(id, o ? o.shiny : 0)}")` : 'none'); };
+    setInterval(() => host.querySelectorAll('input[list]').forEach(paint), 400);
+    // 결과·표에 나오는 이름 앞에도 도트
+    const names = [...nameId.keys()].filter(n => /^[가-힣]/.test(n)).sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const RE = new RegExp(`(?<![가-힣])(${names.join('|')})(★?)(?![가-힣])`, 'g');
+    const SKIP = 'option,select,input,textarea,script,style,.pctabs,.pccb,.pcnm,#pcver,#pcsync,.nospr';
+    const deco = root => { const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), L = []; while (tw.nextNode()) { const n = tw.currentNode; if (n.data.length > 1 && /[가-힣]{2}|뮤/.test(n.data) && n.parentElement && !n.parentElement.closest(SKIP) && !/(msg|prog|rm)$/.test(n.parentElement.id)) L.push(n); }
+      for (const n of L) { RE.lastIndex = 0; if (!RE.test(n.data)) continue; RE.lastIndex = 0; const f = document.createDocumentFragment(); let p = 0, k; const s = n.data;
+        while ((k = RE.exec(s))) { f.append(s.slice(p, k.index)); const w = document.createElement('span'); w.className = 'pcnm'; const im = new Image(); im.loading = 'lazy'; im.alt = ''; im.onerror = () => im.remove(); im.src = SP(nameId.get(k[1]), k[2]); w.append(im, k[0]); f.append(w); p = k.index + k[0].length; }
+        f.append(s.slice(p)); n.replaceWith(f); } };
+    let q = new Set(), tm = 0; const flush = () => { tm = 0; const a = [...q]; q = new Set(); for (const x of a) if (x.isConnected) try { deco(x); } catch (e) {} };
+    const sch = x => { q.add(x); if (!tm) tm = setTimeout(flush, 120); };
+    new MutationObserver(ms => { for (const m of ms) for (const x of m.addedNodes) { const el = x.nodeType === 1 ? x : m.target; if (el.nodeType === 1 && !el.closest(SKIP)) sch(el); } }).observe(host, { childList: true, subtree: true });
+    host.querySelectorAll('[id^=sec]').forEach(sch);
   })();
   let busy = false;
   $('#pcrun').onclick = async () => {
