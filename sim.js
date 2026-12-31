@@ -44,6 +44,7 @@
       src = src.slice(0, n0) + 'window.__A=' + tlm[1] + ';' + src.slice(n0);
       src = src.replace(pj, 'function ' + pjm[1] + '(){return!0;');
       {const r1 = /([\w$]+)\?!([\w$]+)\.eliteOpen\(([\w$]+)\)\|\|!/; src = src.replace(r1, '$1?!');
+       const r3 = /([\w$]+)===2:[\w$]+\.eliteOpen\([\w$]+\)&&\(/; src = src.replace(r3, '$1===2:(');  // 이로치전도 아직 못 여는 상대(이번 주 테오키스 폼 등)까지 계산되게
        const r2 = /[\w$]+\.LegendZones\.shut\(([\w$]+)\.zone\.id\)\|\|/; src = src.replace(r2, '');}
       {const rc = /function ([\w$]+)\(\)\{const ([\w$]+)=([\w$]+)\(\);return ([\w$]+)\?\.day===\2\?\4:([\w$]+)\(\)\?/; src = src.replace(rc, 'function $1(){const $2=$3();if(window.__CT)return{day:$2,type:window.__CT};return $4?.day===$2?$4:$5()?');}
       try { (0, eval)(src); } catch (e) {}
@@ -209,8 +210,6 @@
     }
     S.elite = S.elite || {};
     S.elite[B] = { mc: { caught: true }, t: tier - 1 };
-    // 다른 모습 이로치전(테오키스 폼 등)은 원래 모습 이로치를 먼저 잡아야 열려서, 계산하는 동안만 잡은 걸로 봄
-    const cof = tier > 5 && (A.LegendZones.get(B) || {}).chromaOf, keepC = cof && S.elite[cof]; if (cof) S.elite[cof] = { ...(keepC || {}), cx: { ...((keepC || {}).cx || {}), caught: 1 } };
     // 게임은 보스마다 저장된 팀(eventTeams['zone:ID'])과 진행 중 팀(road)을 먼저 써서, 우리 팀으로 바꿔 넣음
     S.eventTeams = S.eventTeams || {};
     const zk = 'zone:' + B, keepZ = S.eventTeams[zk], keepRoad = S.road;
@@ -218,7 +217,7 @@
     // 시간대(낮·밤)·달 모양 제한이 있는 전설도 아무 때나 계산되게, 싸우는 동안만 제한을 빼둠
     const zz0 = (() => { try { return A.LegendZones.get(B); } catch (e) { return null; } })(), keepW = {};
     if (zz0) for (const k of ['when', 'moon']) if (k in zz0) { keepW[k] = zz0[k]; try { delete zz0[k]; } catch (e) {} }
-    const back = () => { if (zz0) Object.assign(zz0, keepW); if (keepZ === undefined) delete S.eventTeams[zk]; else S.eventTeams[zk] = keepZ; S.road = keepRoad; S.team = uids; if (cof) { if (keepC === undefined) delete S.elite[cof]; else S.elite[cof] = keepC; } };
+    const back = () => { if (zz0) Object.assign(zz0, keepW); if (keepZ === undefined) delete S.eventTeams[zk]; else S.eventTeams[zk] = keepZ; S.road = keepRoad; S.team = uids; };
     try {
     if (!A.Adventure.startZone(B, tier)) return null;
     let frac = 0, chk = false;
