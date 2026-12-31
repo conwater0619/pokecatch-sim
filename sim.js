@@ -2541,7 +2541,7 @@
     });
   })();
 
-  // ===== 🎲 순번 (야생 이로치 조우 · 메가스톤 · 슈프림 원석) — 세이브만 읽음 =====
+  // ===== 🎲 순번 (야생 이로치 조우 · 보스 포획 · 메가스톤 · 슈프림 원석) — 세이브만 읽음 =====
   (() => {
     const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
     if (!host || host.querySelector('#secSQ')) return;
@@ -2554,7 +2554,7 @@
     const w = document.createElement('div');
     w.id = 'secSQ'; w.style.cssText = 'margin-top:12px;padding:8px;background:#f5f3ff;border-radius:8px';
     w.innerHTML = `<b>🎲 순번표</b> <button id="sqrun" style="font-size:12px">다시 계산</button> <span id="sqmsg" style="font-size:12px;color:#666"></span>
-      <div style="font-size:11px;color:#666;margin:4px 0">게임은 계정마다 정해진 순서(고정 난수)로 이로치·메가스톤을 정해. 그래서 앞으로 몇 번째에 나오는지 미리 알 수 있어. 숫자는 전부 "지금부터 N번째"야 (다음이 1번째). 세이브만 읽고 아무것도 안 바꿔.</div>
+      <div style="font-size:11px;color:#666;margin:4px 0">게임은 계정마다 정해진 순서(고정 난수)로 이로치·보스 포획·메가스톤을 정해. 그래서 앞으로 몇 번째에 나오는지 미리 알 수 있어. 숫자는 전부 "지금부터 N번째"야 (다음이 1번째). 세이브만 읽고 아무것도 안 바꿔.</div>
       <div id="sqout" style="font-size:13px"></div>`;
     host.appendChild(w);
     const q = s => ROOT.querySelector(s);
@@ -2576,6 +2576,20 @@
       }
       h += `<div style="margin:8px 0 4px;font-weight:700">✨ 야생 이로치 조우 <span style="font-weight:400;font-size:11px;color:#666">지금까지 야생 배틀 ${wn.toLocaleString()}회 · 시간당 약 165~195회</span></div>${tbl(wl)}
         <div style="font-size:11px;color:#666;margin:2px 0 6px">기본 1/2048 · 그 지방 도감을 다 채웠으면 2배 · 스타열매 2배. 포획률은 그 이상으로 던지면 잡히는 값이야 (괄호는 누적 배틀 번호)</div>`;
+      // 1.5) 보스 포획 (v0.6.40부터 고정) — 볼을 던질 때마다 bossN이 1씩 오르고, 그 번호로 성공이 정해짐
+      {
+        const bn = Math.max(0, Math.floor(+sv.bossN || 0)), top = [], near = [];
+        for (let k = bn + 1; k <= bn + 5000 && top.length < 12; k++) {
+          let need = 0; for (let d = 0; d < 4; d++) need = Math.max(need, F('bosscatch', k, d));
+          need = Math.pow(need, 4); const nth = k - bn;
+          if (need < 0.01) top.push([nth, k, need]); else if (need < 0.05 && nth <= 400 && near.length < 12) near.push([nth, k, need]);
+        }
+        const hm = n => { const m = Math.round(n * 51 / 60); return m < 60 ? `약 ${Math.max(1, m)}분` : `약 ${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}`; };
+        h += `<div style="margin:8px 0 4px;font-weight:700">⚔ 보스 포획 <span style="font-weight:400;font-size:11px;color:#666">지금까지 볼 ${bn.toLocaleString()}개 (포획이 있는 보스를 이길 때마다 1개)</span></div>
+        <div style="font-size:12px;margin-bottom:2px"><b style="color:#16a34a">1% 보스도 잡히는 번호</b> — 이로치 전설 · 메가 전설 · 아르세우스</div>${top.length ? tbl(top.map(([a, k], i) => row(`<b>${a.toLocaleString()}번째</b> <span style="color:#888">(${k.toLocaleString()}번)</span>`, `연속으로 돌리면 ${hm(a)}${i === 0 ? ' · <b>바로 다음</b>' : ''}`))) : '5,000번 안에는 없음'}
+        ${near.length ? `<details style="margin-top:4px"><summary style="font-size:12px">포획률이 더 높은 보스만 잡히는 번호 (400번째까지, 5% 이하)</summary>${tbl(near.map(([a, k, p]) => row(`<b>${a}번째</b> <span style="color:#888">(${k}번)</span>`, `포획률 ${Math.ceil(p * 1000) / 10}% 이상이면 잡힘`)))}</details>` : ''}
+        <div style="font-size:11px;color:#666;margin:2px 0 6px">전설 구역 · 이로치전 · 레이드 · 메가 전설 · 아르세우스 · 돌아다니는 전설이 <b>번호 하나를 같이 써</b>. 야생 이로치 순번이랑은 따로야. 지거나 포획이 없는 엘리트 I~V는 번호가 안 올라가. 잡히는 번호 바로 앞까지 쉬운 보스로 넘긴 다음 잡고 싶은 보스로 바꾸면 돼. 시간은 한 판 51초로 계산했어.</div>`;
+      }
       // 2) 메가 레이드
       const RAIDS = [['slowbronite', '야도란'], ['gyaradosite', '갸라도스'], ['absolite', '앱솔'], ['abomasite', '눈설왕'], ['pidgeotite', '피죤투'], ['manectite', '썬더볼트'], ['altarianite', '파비코리'], ['glalitite', '얼음귀신'], ['sharpedonite', '샤크니아'], ['lucarionite', '루카리오', 1, 1]];
       const r1 = [];
