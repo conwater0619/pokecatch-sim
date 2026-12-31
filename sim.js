@@ -1848,250 +1848,6 @@
     [bs, ts].forEach(s => s && s.addEventListener('change', () => { if (rc) rc.innerHTML = ''; const m = q('#pcrecmsg'); if (m) m.textContent = ''; }));
   })();
 
-  // ===== 공략 조합 (공략 사이트에서 검증된 팀, 보유 여부 상관없이) =====
-  (() => {
-    const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
-    const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
-    const GB = 'https://eeeeeeeedison.github.io/pokecatch-online-guide/';
-    const REGK = { kanto: '관동', johto: '성도', hoenn: '호연', sinnoh: '신오', unova: '하나', kalos: '칼로스' };
-    const w = document.createElement('div');
-    w.id = 'secGD'; w.style.cssText = 'margin-top:12px;padding:8px;background:#f4f1ff;border-radius:8px';
-    w.innerHTML = `<b>공략 조합</b> <span style="font-size:11px;color:#666">공략 사이트 시뮬에서 검증된 팀 · 내 보유와 상관없이</span>
-      <div style="font-size:12px;color:#92400e;background:#fef3c7;border-radius:6px;padding:4px 8px;margin-top:4px">⚠️ 여기 승률은 공략 사이트가 옛 버전으로 잰 거야. 2026-12-31 패치(v0.6.40)로 전설·전설 메가 엘리트 71개가 전부 다시 조정돼서 많이 다를 수 있어. 정확한 승률은 ⚔ 엘리트·리그 탭에서 돌려 봐 (지금 게임 수치 그대로 계산해).</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><select id="gdb" style="max-width:100%"><option>불러오는 중…</option></select><select id="gdt"></select></div>
-      <div id="gdmsg" style="font-size:12px"></div><div id="gdout"></div>
-      <div style="font-size:11px;color:#666;margin-top:6px">출처: <a href="${GB}en/guide/legendary-challenges" target="_blank" style="color:#6b4fd8">PokeCatch Online Guide</a> · ✓ 보유 / ✗ 없음 · R=필요 랭크 · ★=이로치 · 맛%=포켓블록</div>`;
-    host.appendChild(w);
-    let D = null, loading = null;
-    const getFetch = () => { try { const f = document.createElement('iframe'); f.style.display = 'none'; document.body.appendChild(f); const fn = f.contentWindow.fetch.bind(f.contentWindow); return fn; } catch (e) { return window.fetch; } };
-    const load = async () => {
-      if (D) return D; if (loading) return loading;
-      loading = (async () => {
-        const f = getFetch();
-        const h = await (await f(GB + 'en/guide/legendary-challenges')).text();
-        const p = (h.match(/["']([^"']*data-challenges[^"']*\.js)["']/) || [])[1];
-        if (!p) throw new Error('공략 데이터 위치를 못 찾았어');
-        const mod = await import(new URL(p, GB).href);
-        const list = [];
-        for (const b of (mod.m && mod.m.bosses) || []) list.push({ k: 'm' + b.foeId, sim: b.foeId, name: '메가레이드 · ' + (G.DEX[b.foeId]?.name || b.nameEn), tiers: b.elites });
-        for (const b of (mod.c && mod.c.bosses) || []) {
-          const zone = String(b.key).startsWith('roam_') ? +b.key.slice(5) : +String(b.key).split('_')[0];
-          list.push({ k: 'c' + b.key, sim: zone, name: (REGK[b.region] || b.region || '') + ' · ' + (G.DEX[b.foeId]?.name || b.foeId), tiers: b.elites || {} });
-        }
-        for (const l of (mod.l && mod.l.leagues) || []) list.push({ k: 'l' + l.region, sim: 'L:' + l.region, name: '리그 · ' + (REGK[l.region] || l.region), tiers: l.elites });
-        for (const b of (mod.a && mod.a.bosses) || []) list.push({ k: 'a' + b.key, sim: null, name: '챕터 메가레이드 · ' + (G.DEX[b.foeId]?.name || b.nameEn), tiers: { 일반: b.encounters && b.encounters.normal, 이로치: b.encounters && b.encounters.shiny } });
-        D = list; return D;
-      })();
-      return loading;
-    };
-    const ownBest = id => { const c = own.filter(m => m.id === id); if (!c.length) return null; return c.sort((a, b) => ((b.rank || 0) - (a.rank || 0)) || ((b.shiny ? 1 : 0) - (a.shiny ? 1 : 0)) || (b.level - a.level))[0]; };
-    const teamsOf = t => { const arr = t ? (Array.isArray(t.top10) ? t.top10 : Object.values(t.top10 || {})) : []; return arr.slice().sort((a, b) => (b.winRate - a.winRate) || ((a.costScore || 0) - (b.costScore || 0))).slice(0, 6); };
-    const render = () => {
-      const it = D.find(x => x.k === q('#gdb').value); if (!it) return;
-      const tk = q('#gdt').value; const teams = teamsOf(it.tiers && it.tiers[tk]);
-      if (!teams.length) { q('#gdout').innerHTML = '<p style="font-size:13px">이 단계는 공략 데이터가 없어.</p>'; return; }
-      q('#gdout').innerHTML = teams.map((t, ti) => {
-        const ids = Object.values(t.ids || {}), mb = Object.values(t.monBuilds || {});
-        const have = ids.filter(id => ownBest(id)).length;
-        const mons = ids.map((id, i) => { const b = mb[i] || {}; const ok = !!ownBest(id); return `<span style="white-space:nowrap;color:${ok ? '#111' : '#999'}">${ok ? '✓' : '✗'}${G.DEX[id]?.name || id}${b.s ? '★' : ''} R${b.r || 0}${b.pct ? ' 맛' + b.pct + '%' : ''}</span>`; }).join(' · ');
-        return `<div style="border-top:1px solid #ddd5ff;padding:6px 0"><b style="font-size:16px">${Math.round(t.winRate)}%</b> <span style="font-size:12px;color:#666">보유 ${have}/${ids.length}</span> ${it.sim != null && /^\d/.test(tk) ? `<button class="gduse" data-i="${ti}">이 팀으로 시뮬</button>` : ''}<br><span style="font-size:13px">${mons}</span></div>`;
-      }).join('');
-      qa('.gduse').forEach(b => b.onclick = () => {
-        const t = teams[+b.dataset.i]; const ids = Object.values(t.ids || {}), mb = Object.values(t.monBuilds || {});
-        const bs = q('.pcboss') || q('#boss'), ts = q('.pctier') || q('#tier');
-        if (bs && [...bs.options].some(o => o.value === String(it.sim))) bs.value = String(it.sim);
-        if (ts) ts.value = String(tk);
-        const ins = qa('.pcm'), rs = qa('.pcr'), tt = qa('.pct');
-        ins.forEach((inp, i) => {
-          const id = ids[i], m = id != null ? ownBest(id) : null, bb = mb[i] || {};
-          inp.value = m ? label(m) : '';
-          if (rs[i]) rs[i].value = m ? String(bb.r || 0) : '';
-          if (tt[i]) { if (m && bb.pct) { const s = G.statsOf({ ...JSON.parse(BASE.get(m.uid) || JSON.stringify(m)), level: 100 }); tt[i].value = s.atk >= s.spa ? 'phys' : 'spec'; } else tt[i].value = ''; }
-        });
-        const miss = ids.filter(id => !ownBest(id)).map(id => G.DEX[id]?.name || id);
-        const tab = ROOT.querySelector('.pctabs button[data-s="secEL"]'); if (tab) tab.click();
-        const pg = q('#pcprog') || q('#prog'); if (pg) pg.textContent = miss.length ? `⚠ 없는 포켓몬은 빈칸: ${miss.join(', ')}` : '공략 팀을 넣었어. [시뮬 돌리기]를 눌러봐';
-      });
-    };
-    const fillTiers = () => {
-      const it = D.find(x => x.k === q('#gdb').value); if (!it) return;
-      const keys = Object.keys(it.tiers || {}).filter(k => it.tiers[k]);
-      q('#gdt').innerHTML = keys.map(k => `<option value="${k}">${/^\d$/.test(k) ? '엘리트 ' + ['I', 'II', 'III', 'IV', 'V'][+k - 1] : k}</option>`).join('');
-      render();
-    };
-    const open = async () => {
-      if (D) return;
-      q('#gdmsg').textContent = '⏳ 공략 데이터 불러오는 중…';
-      try { await load(); } catch (e) { q('#gdmsg').textContent = '❌ 못 불러왔어: ' + String(e.message || e).slice(0, 80); loading = null; return; }
-      q('#gdmsg').textContent = '';
-      q('#gdb').innerHTML = D.map(x => `<option value="${x.k}">${x.name}</option>`).join('');
-      q('#gdb').onchange = fillTiers; q('#gdt').onchange = render;
-      fillTiers();
-    };
-    w.__open = open;
-    new MutationObserver(() => { if (w.style.display !== 'none') open(); }).observe(w, { attributes: true, attributeFilter: ['style'] });
-  })();
-
-  // ===== 루트 (어떤 보스부터 · 누구부터 키울까) =====
-  (() => {
-    const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
-    const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
-    const LZ = A.LegendZones, U = A.Underground;
-    const GB = 'https://eeeeeeeedison.github.io/pokecatch-online-guide/';
-    const REGK = { kanto: '관동', johto: '성도', hoenn: '호연', sinnoh: '신오', unova: '하나', kalos: '칼로스' };
-    const TYK = { normal: '노말', fire: '불꽃', water: '물', grass: '풀', electric: '전기', ice: '얼음', fighting: '격투', poison: '독', ground: '땅', flying: '비행', psychic: '에스퍼', bug: '벌레', rock: '바위', ghost: '고스트', dragon: '드래곤', dark: '악', steel: '강철', fairy: '페어리' };
-    const TIERN = ['일반', '고급', '레어', '전설', '슈프림'];
-    const gemK = k => { const [t, g] = String(k).split(':'); return `${TYK[t] || t} ${TIERN[+g] || g}`; };
-    const RN = ['I', 'II', 'III', 'IV', 'V'];
-    // 시뮬이 S.elite를 건드리기 전에, 실제 깬 단계를 저장해 둠
-    const BEST = { z: {}, l: {} };
-    try { for (const [k, v] of Object.entries(S.elite || {})) BEST.z[k] = (v && v.r ? v.r.t : v && v.t) || 0; for (const [k, v] of Object.entries(S.eliteLeague || {})) BEST.l[k] = (v && v.t) || 0; } catch (e) {}
-    const w = document.createElement('div');
-    w.id = 'secRT'; w.style.cssText = 'margin-top:12px;padding:8px;background:#eef7ff;border-radius:8px';
-    w.innerHTML = `<b>루트: 어디부터 깨고, 누구부터 키울까</b>
-      <div style="font-size:12px;color:#555;margin:4px 0">아직 안 깬 다음 엘리트 단계마다 공략 팀을 내 포켓몬으로 채워서 시뮬해. 지금 랭크 그대로(레벨은 100으로 계산) / 공략 팀만큼 키웠을 때(랭크·맛·Lv100) 두 가지로 보고, 필요한 주얼과 보유량을 같이 계산해. 메가레이드는 화요일에만 열려서 제외.</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><select id="rtq"><option value="4">빠르게 (보스당 4판)</option><option value="6" selected>보통 (6판)</option><option value="10">꼼꼼히 (10판)</option></select><button id="rtrun">루트 계산</button><span id="rtmsg" style="font-size:12px"></span></div>
-      <div id="rtout"></div>`;
-    host.appendChild(w);
-    const getFetch = () => { try { const f = document.createElement('iframe'); f.style.display = 'none'; document.body.appendChild(f); return f.contentWindow.fetch.bind(f.contentWindow); } catch (e) { return window.fetch; } };
-    const ownBest = id => { const c = own.filter(m => m.id === id); if (!c.length) return null; return c.sort((a, b) => { const x = JSON.parse(BASE.get(a.uid) || '{}'), y = JSON.parse(BASE.get(b.uid) || '{}'); return (((y.level || 0) >= 90) - ((x.level || 0) >= 90)) || ((y.rank || 0) - (x.rank || 0)) || ((y.shiny ? 1 : 0) - (x.shiny ? 1 : 0)) || ((y.level || 0) - (x.level || 0)); })[0]; };
-    const base = m => JSON.parse(BASE.get(m.uid) || JSON.stringify(m));
-    const prep = (m, b) => {
-      const o = base(m); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o);
-      if (m.level < 100) m.level = 100;  // 레벨은 항상 100
-      if (!b) return;
-      if ((m.rank || 0) < Math.min(5, b.r || 0)) m.rank = Math.min(5, b.r || 0);
-      if (b.pct && !m.taste) { const s = G.statsOf({ ...o, level: 100 }); m.taste = s.atk >= s.spa ? TASTE.phys : TASTE.spec; }
-      if (m.level < 100) m.level = 100;
-    };
-    const rate = async (B, tier, mons, mb, N) => {
-      const added = mons.filter(m => !S.mons.includes(m)); added.forEach(m => S.mons.push(m));
-      const orig = S.team; S.team = mons.map(m => m.uid);
-      let w2 = 0, n = 0;
-      for (let k = 0; k < N; k++) {
-        if (window.__pcStop) break;
-        mons.forEach((m, i) => prep(m, mb && mb[i])); G.healTeam();
-        let r = 0; try { r = runBattle(B, tier) === 1 ? 1 : 0; } catch (e) {}
-        w2 += r; n++;
-        if (n === 3 && w2 === 0) break;   // 3판 연속 지면 가망 없음
-      }
-      mons.forEach(m => prep(m, null)); S.team = orig; st.zone = null; st.battle = null; st.league = null;
-      added.forEach(m => { const j = S.mons.indexOf(m); if (j >= 0) S.mons.splice(j, 1); });
-      await new Promise(r => setTimeout(r, 0));
-      return n ? w2 / n : 0;
-    };
-    const rewardOf = (B, tier, foe) => {
-      if (String(B).startsWith('L:')) return '리그 보상';
-      if (tier === 5) return '프레임';
-      try { return gemK(LZ.eliteGem(foe, tier)) + ' 주얼'; } catch (e) { return ''; }
-    };
-    let busy = false;
-    q('#rtrun').onclick = async () => {
-      if (busy) return; busy = true; window.__pcStop = false;
-      const N = +q('#rtq').value, say = t => { q('#rtmsg').textContent = t; };
-      say('⏳ 공략 데이터 불러오는 중…');
-      let mod;
-      try {
-        const f = getFetch();
-        const h = await (await f(GB + 'en/guide/legendary-challenges')).text();
-        const p = (h.match(/["']([^"']*data-challenges[^"']*\.js)["']/) || [])[1];
-        mod = await import(new URL(p, GB).href);
-      } catch (e) { say('❌ 공략 데이터를 못 불러왔어'); busy = false; return; }
-      const bosses = [], closedL = [];
-      for (const b of mod.c.bosses || []) {
-        if (!b.hasElite) continue;
-        const key = String(b.key); const zone = key.startsWith('roam_') ? +key.slice(5) : +key.split('_')[0];
-        if (!key.startsWith('roam_') && key.split('_')[1] && +key.split('_')[1] !== zone) continue;
-        const bname = `${REGK[b.region] || ''} ${G.DEX[b.foeId]?.name || b.foeId}`;
-        // 게임에서 엘리트가 실제로 열렸는지 (시뮬은 잠금을 풀어놔서 따로 확인)
-        let zz = null, zst = '', zopen = true; try { zz = LZ.get(zone); zst = LZ.state(zz); zopen = !!LZ.eliteOpen(zz); } catch (e) {}
-        if (zz && zst !== 'done') { closedL.push(`${bname}: ${zz.forms ? '폼을 전부 잡아야 열려 (주마다 안 잡은 폼 하나씩 나와)' : '먼저 잡아야 열려'}`); continue; }
-        let when = ''; if (zz && !zopen && (zz.when || zz.moon)) { try { when = LZ.whenText(zz); } catch (e) { when = '시간 조건'; } }
-        bosses.push({ B: zone, foe: b.foeId, name: bname + (when ? ` <span style="font-size:11px;color:#b45309">(${when})</span>` : ''), tiers: b.elites || {}, best: BEST.z[zone] || 0 });
-      }
-      for (const l of mod.l.leagues || []) bosses.push({ B: 'L:' + l.region, foe: null, name: `${REGK[l.region] || l.region} 리그`, tiers: l.elites || {}, best: BEST.l[l.region] || 0 });
-      const rows = []; let cleared = 0, i = 0;
-      for (const bo of bosses) {
-        if (window.__pcStop) break;
-        i++; const tier = bo.best + 1;
-        if (tier > 5) { cleared++; continue; }
-        say(`🔍 ${i}/${bosses.length} ${bo.name} 엘리트 ${RN[tier - 1]} 확인 중…`);
-        const t = bo.tiers[tier]; const teams = t ? (Array.isArray(t.top10) ? t.top10 : Object.values(t.top10 || {})).slice().sort((a, b) => b.winRate - a.winRate).slice(0, 8) : [];
-        let now = null, inv = null;
-        for (const tm of teams) {
-          if (window.__pcStop) break;
-          const ids = Object.values(tm.ids || {}), mb = Object.values(tm.monBuilds || {});
-          const mons = ids.map(ownBest); if (mons.some(m => !m)) continue;
-          const wNow = await rate(bo.B, tier, mons, null, N);
-          if (!now || wNow > now.wr) now = { ids, mons, mb, wr: wNow };
-          const wInv = wNow >= 0.99 ? wNow : await rate(bo.B, tier, mons, mb, N);
-          const cost = []; let taste = 0, lvl = 0; const lvls = [];
-          mons.forEach((m, k) => {
-            const o = base(m), cr = o.rank || 0, nr = Math.min(5, (mb[k] || {}).r || 0);
-            if (nr > cr) { let g = 0; for (let r = cr + 1; r <= nr; r++) g += r; let kinds = []; try { kinds = U.rankOf({ ...o, rank: cr }).kinds || []; } catch (e) {} cost.push({ m, id: m.id, from: cr, to: nr, g, kinds }); }
-            if ((mb[k] || {}).pct && !o.taste) taste++;
-            if (o.level < 100) { lvl++; lvls.push(`${nm(o.id)} Lv${o.level}`); }
-          });
-          const rec = { ids, mons, mb, wr: wInv, cost, gems: cost.reduce((a, c) => a + c.g, 0), taste, lvl, lvls };
-          const ok = x => x.wr >= 0.6;
-          if (!inv || (ok(rec) && !ok(inv)) || (ok(rec) === ok(inv) && (rec.gems < inv.gems || (rec.gems === inv.gems && rec.wr > inv.wr)))) inv = rec;
-        }
-        rows.push({ ...bo, tier, now, inv, reward: rewardOf(bo.B, tier, bo.foe) });
-      }
-      // 화면 그리기
-      const pct = x => Math.round(x * 100) + '%';
-      const teamTxt = (mons, mb, showR) => mons.map((m, k) => { const o = base(m); return `${nm(o.id)}${o.shiny ? '★' : ''}${showR && mb && mb[k] ? ' R' + Math.min(5, mb[k].r || 0) : ''}`; }).join(' · ');
-      const ready = rows.filter(r => r.now && r.now.wr >= 0.6).sort((a, b) => b.now.wr - a.now.wr);
-      const free = rows.filter(r => !ready.includes(r) && r.inv && r.inv.wr >= 0.6 && r.inv.gems === 0);
-      const cheap = rows.filter(r => !ready.includes(r) && !free.includes(r) && r.inv && r.inv.wr >= 0.6).sort((a, b) => a.inv.gems - b.inv.gems);
-      const hard = rows.filter(r => !ready.includes(r) && !free.includes(r) && !cheap.includes(r));
-      const keep = [];
-      const item = (r, kind) => {
-        const idx = keep.push({ r, kind }) - 1;
-        const t = kind === 'now' ? r.now : r.inv;
-        const extra = kind === 'now' ? '' : ` · 주얼 ${t.gems}개${t.taste ? ` · 포켓블록 ${t.taste}마리` : ''}${t.lvl ? ` · Lv100 ${t.lvl}마리` : ''}`;
-        const ups = kind === 'now' ? '' : [t.cost.length ? `랭크: ${t.cost.map(c => `${nm(c.id)} R${c.from}→R${c.to}`).join(', ')}` : '', (t.lvls || []).length ? `Lv100까지: ${t.lvls.join(', ')}` : ''].filter(Boolean).map(x => `<br><span style="font-size:12px;color:#555">${x}</span>`).join('');
-        return `<div style="border-top:1px solid #d5e6f7;padding:6px 0"><b>${r.name} 엘리트 ${RN[r.tier - 1]}</b> <b style="color:#16a34a">${pct(t.wr)}</b> <span style="font-size:12px;color:#666">보상: ${r.reward}${extra}</span> <button class="rtuse" data-i="${idx}">팀 넣기</button><br><span style="font-size:12px">${teamTxt(t.mons, t.mb, kind !== 'now')}</span>${ups}</div>`;
-      };
-      // 투자 우선순위: 여러 보스에 쓰이는 포켓몬부터
-      const agg = new Map();
-      for (const r of [...free, ...cheap]) for (const c of r.inv.cost) {
-        const a = agg.get(c.id) || { c, to: 0, uses: [] };
-        a.to = Math.max(a.to, c.to); a.uses.push(`${r.name} ${RN[r.tier - 1]}`); agg.set(c.id, a);
-      }
-      const invList = [...agg.values()].sort((a, b) => (b.uses.length - a.uses.length) || (a.to - b.to)).slice(0, 10).map(a => {
-        let g = 0; for (let r = a.c.from + 1; r <= a.to; r++) g += r;
-        const have = a.c.kinds.reduce((s, k) => s + (k.have || 0), 0);
-        return `<div style="border-top:1px solid #d5e6f7;padding:5px 0;font-size:13px"><b>${nm(a.c.id)}</b> R${a.c.from}→R${a.to} · 주얼 ${g}개 <span style="color:${have >= g ? '#16a34a' : '#d97706'}">(보유 ${a.c.kinds.map(k => `${gemK(k.key)} ${k.have}`).join(' / ')}${have >= g ? ' ✓' : ' → 부족하면 아래 등급 3개 합성'})</span><br><span style="font-size:12px;color:#555">${a.uses.length}곳에 쓰임: ${a.uses.join(', ')}</span></div>`;
-      }).join('');
-      const sec = (title, list, kind, color) => list.length ? `<div style="margin:10px 0 4px;font-weight:700;color:${color}">${title} (${list.length})</div>` + list.map(r => item(r, kind)).join('') : '';
-      q('#rtout').innerHTML =
-        sec('① 지금 그대로 깰 수 있어', ready, 'now', '#16a34a') +
-        sec('② 포켓블록·레벨업만 하면 돼 (주얼 0개)', free, 'inv', '#2563eb') +
-        sec('③ 주얼 조금 쓰면 돼 (적은 순)', cheap, 'inv', '#d97706') +
-        (invList ? `<div style="margin:10px 0 4px;font-weight:700;color:#7c3aed">💎 투자 우선순위 (여러 곳에 쓰이는 순)</div>${invList}` : '') +
-        (hard.length ? `<div style="margin:10px 0 4px;font-weight:700;color:#999">④ 아직 어려워 (${hard.length})</div><div style="font-size:12px;color:#888">${hard.map(r => `${r.name} ${RN[r.tier - 1]}${r.inv ? '' : '(보유 포켓몬으로 채울 공략 팀 없음)'}`).join(', ')}</div>` : '') +
-        (closedL.length ? `<div style="margin:10px 0 4px;font-weight:700;color:#999">🔒 엘리트가 아직 안 열림 (${closedL.length})</div><div style="font-size:12px;color:#888">${closedL.join('<br>')}</div>` : '') +
-        `<div style="font-size:11px;color:#666;margin-top:8px">보스당 ${N}판씩 빠르게 돌린 거라 ±15% 정도 오차가 있어. 실제로 가기 전에 [팀 넣기] → 시뮬 30판으로 확인해. 다 깬 보스 ${cleared}곳.</div>`;
-      qa('.rtuse').forEach(b => b.onclick = () => {
-        const { r, kind } = keep[+b.dataset.i]; const t = kind === 'now' ? r.now : r.inv;
-        const bs = q('.pcboss') || q('#boss'), ts = q('.pctier') || q('#tier');
-        if (bs && [...bs.options].some(o => o.value === String(r.B))) bs.value = String(r.B);
-        if (ts) ts.value = String(r.tier);
-        const ins = qa('.pcm'), rs = qa('.pcr'), tt = qa('.pct');
-        ins.forEach((inp, k) => {
-          const m = t.mons[k]; inp.value = m ? label(m) : '';
-          if (rs[k]) rs[k].value = kind === 'now' || !m ? '' : String(Math.max(base(m).rank || 0, Math.min(5, (t.mb[k] || {}).r || 0)));
-          if (tt[k]) { if (kind !== 'now' && m && (t.mb[k] || {}).pct && !base(m).taste) { const s = G.statsOf({ ...base(m), level: 100 }); tt[k].value = s.atk >= s.spa ? 'phys' : 'spec'; } else tt[k].value = ''; }
-        });
-        const lvc = q('.pclv') || q('#lv100'); if (lvc) lvc.checked = true;
-        const tab = ROOT.querySelector('.pctabs button[data-s="secEL"]'); if (tab) tab.click();
-      });
-      say(window.__pcStop ? '⏹ 중지함 — 여기까지 계산한 결과' : `✅ 완료 (${rows.length}곳 확인)`);
-      busy = false;
-    };
-  })();
-
   // ===== 게임코너 슬롯 (고정 난수 예측) =====
   (() => {
     const q = s => ROOT.querySelector(s);
@@ -2270,153 +2026,6 @@
         <div style="font-size:12px">${thisWk ? `이번 주 실제 최고 기록: <b>${best.floor}층</b>${mx > best.floor ? ` → 지금 다시 도전하면 <b>${mn > best.floor ? '확실히' : '아마'}</b> 기록 갱신` : ''}` : (best.floor ? `지난 최고 기록: ${best.floor}층 (${best.week} 주)` : '')}${th ? ` · 그 근처 층 타입: ${th}` : ''}</div>
         <div style="font-size:12px;color:#555;margin-top:4px">먼저 나가는 포켓몬 (센 순): ${roster.map(m => `${nm(m.id)}${m.shiny ? '★' : ''}`).join(' · ')}</div>
         <div style="font-size:11px;color:#666;margin-top:4px">한 번 돌릴 때마다 결과가 조금씩 달라 (급소·명중 운). 타워 기록은 시작할 때 포켓몬 상태로 정해져서, 그 뒤에 잡거나 키운 포켓몬은 다음 도전부터 반영돼.</div>`;
-    };
-  })();
-
-  // ===== 렙업 계산기 (게임의 '자리 비운 동안' 계산으로 시간 단위 시뮬) =====
-  (() => {
-    const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
-    const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
-    const Ad = A.Adventure; if (!Ad.simulate || !Ad.setChapter) return;
-    const CH = (A.STORY && A.STORY.CHAPTERS) || [];
-    const tt = x => { try { return A.I18n.t(x); } catch (e) { return x; } };
-    const REGN = ['관동', '성도', '호연', '신오', '하나', '칼로스'];
-    const champ = CH.map((c, i) => [i, tt(c.name)]).filter(([i, n]) => /리그 챔피언|^챔피언$/.test(n));
-    const opts = [];
-    const RK = { kanto: '관동', johto: '성도', hoenn: '호연', sinnoh: '신오', unova: '하나', kalos: '칼로스' };
-    champ.forEach(([i], k) => { let r = ''; try { r = RK[(A.STORY.regionOf(i) || {}).key] || ''; } catch (e) {} opts.push([i, `${r || REGN[k] || ''} 리그 챔피언 (${i + 1}챕터)`]); });
-    const gh = CH.findIndex(c => /자이언트홀/.test(tt(c.name)));
-    if (gh >= 0) opts.push([gh, `자이언트홀 (${gh + 1}챕터)`]);
-    const dl = q('#pcdl') ? 'pcdl' : 'mons';
-    const XPC = { 'exp-candy-s': 810, 'exp-candy-m': 12150, 'exp-candy-big': 810000, 'exp-candy-xl': 202500 };
-    const w = document.createElement('div');
-    w.id = 'secLV'; w.style.cssText = 'margin-top:12px;padding:8px;background:#f5f3ff;border-radius:8px';
-    w.innerHTML = `<b>렙업 계산기: 몇 시간이면 Lv100?</b>
-      <div style="font-size:12px;color:#555;margin:4px 0">게임의 '자리 비운 동안' 계산을 그대로 써서 30분씩 돌려봐. 경험치는 나눠 먹지 않고 Lv100 안 된 포켓몬 한 마리마다 따로 다 들어가. 4배속으로 켜놓고 돌릴 때와 속도가 조금 다를 수 있어.</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0">
-        <select id="lvch" title="자이언트홀이 아닌 걸 고르면 자이언트홀도 같이 돌려서 옆에 비교해">${opts.map(([i, n], k) => `<option value="${i}" ${k === 0 ? 'selected' : ''}>${n}</option>`).join('')}</select>
-        <select id="lvmax"><option value="6">최대 6시간</option><option value="12" selected>12시간</option><option value="24">24시간</option></select>
-        <button id="lvcur">지금 파티 불러오기</button> <button id="lvload">관동 리그 팀 불러오기</button>
-        <label style="font-size:12px"><input type="checkbox" id="lvfeed" checked> 나온 경험치사탕도 Lv100 안 된 포켓몬한테 나눠 먹이기</label>
-        <label style="font-size:12px"><input type="checkbox" id="lvbuff" checked> 열매 버프 켠 걸로 (파인열매 경험치×1.25 · 랑사열매 돈×1.25 · 나나열매 희귀 포켓몬 등장×2)</label></div>
-      <div id="lvslots">${[0, 1, 2, 3, 4, 5].map(i => `<input class="lvm" list="${dl}" placeholder="${i + 1}번 포켓몬" style="width:100%;box-sizing:border-box;margin:2px 0">`).join('')}</div>
-      <div style="margin:6px 0"><button id="lvrun">계산</button> <span id="lvmsg" style="font-size:12px"></span></div>
-      <div id="lvout" style="font-size:13px"></div>`;
-    host.appendChild(w);
-    const ins = () => qa('.lvm');
-    const fillU = t => ins().forEach((inp, i) => { const m = own.find(x => x.uid === (t || [])[i]); inp.value = m ? label(m) : ''; });
-    q('#lvload').onclick = () => fillU((S.eventTeams && S.eventTeams['league:kanto']) || S.team);
-    // 지금 쓰는 파티(파티 구성 1번 등 켜져 있는 세트) — 이 브라우저의 최신 세이브에서 읽음
-    const curParty = () => {
-      let sv = S;
-      try { const raw = localStorage.getItem('gachamon-save-v1'); if (raw) { const j = JSON.parse(raw); if (j && j.mons) sv = j; } } catch (e) {}
-      const ts = sv.teamSets; const on = ts && Number.isInteger(ts.on) ? ts.on : 0;
-      return (ts && ts.list && ts.list[on] && ts.list[on].length ? ts.list[on] : sv.team) || [];
-    };
-    q('#lvcur').onclick = () => fillU(curParty());
-    fillU(curParty());
-    // 세이브 전체를 제자리에서 되돌리기 (다른 탭이 잡고 있는 객체 참조 유지)
-    const snapAll = () => ({ s: JSON.stringify(S), mons: S.mons.slice(), mj: new Map(S.mons.map(m => [m, JSON.stringify(m)])) });
-    const restoreAll = sn => {
-      const o = JSON.parse(sn.s);
-      for (const k of Object.keys(S)) if (!(k in o)) delete S[k];
-      for (const [k, v] of Object.entries(o)) {
-        if (k === 'mons') continue;
-        const cur = S[k];
-        if (cur && typeof cur === 'object' && !Array.isArray(cur) && v && typeof v === 'object' && !Array.isArray(v)) { for (const kk of Object.keys(cur)) delete cur[kk]; Object.assign(cur, v); }
-        else if (Array.isArray(cur) && Array.isArray(v)) { cur.length = 0; cur.push(...v); }
-        else S[k] = v;
-      }
-      S.mons.length = 0; S.mons.push(...sn.mons);
-      for (const [m, j] of sn.mj) { const x = JSON.parse(j); for (const kk of Object.keys(m)) delete m[kk]; Object.assign(m, x); }
-    };
-    const cum = m => { let x = m.xp || 0; for (let l = 1; l < m.level; l++) x += G.xpForNext(l, m) || 0; return x; };
-    const hm = h => { const mm = Math.round(h * 60); return mm < 60 ? `${mm}분` : `${Math.floor(mm / 60)}시간${mm % 60 ? ` ${mm % 60}분` : ''}`; };
-    // 한 챕터를 MAXH시간까지 돌리고 결과 반환 (세이브는 매번 원래대로)
-    const simRun = async (ch, mons, MAXH, feed, say, tag, buff) => {
-      const STEP = 0.5;
-      const sn = snapAll();
-      const teamJ = mons.map(m => [m, JSON.stringify(m)]);
-      const pristine = new Map(mons.map(m => [m, BASE.get(m.uid) || JSON.stringify(m)]));
-      const dn = Date.now;
-      const res = mons.map(m => { const o = JSON.parse(pristine.get(m)); return { m, o, start: o.level, lv: o.level, at100: o.level >= 100 ? 0 : null, lvAt: [] }; });
-      let battles = 0, defeats = 0, money = 0, candy = 0, starf = 0, hours = 0, err = '', fed = 0;
-      try {
-        mons.forEach(m => { const o = JSON.parse(pristine.get(m)); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); });
-        mons.forEach(m => { if (!S.mons.includes(m)) S.mons.push(m); });
-        const uids = mons.map(m => m.uid);
-        st.zone = null; st.battle = null; st.league = null; st.tower = null; st.event = null;
-        S.road = null; S.team = uids.slice();
-        if (!Ad.setChapter(ch)) err = '그 챕터로 못 갔어 (아직 안 열렸을 수도)';
-        S.road = null; S.team = uids.slice();
-        if (buff) { S.buffs = S.buffs || {}; S.buffs.xp = { key: 'pinap-berry', until: 9e15 }; S.buffs.money = { key: 'lansat-berry', until: 9e15 }; S.buffs.rare = { key: 'nanab-berry', until: 9e15 }; }
-        while (!err && hours < MAXH - 1e-9) {
-          if (window.__pcStop) break;
-          window.__pcShift = (window.__pcShift || 0) + STEP * 3600e3;
-          const sh = window.__pcShift; Date.now = () => dn() + sh;
-          let sum; try { sum = Ad.simulate(STEP * 3600e3); } finally { Date.now = dn; }
-          hours += STEP;
-          if (!sum || !sum.steps) { err = '시뮬이 안 돌았어'; break; }
-          battles += sum.battles || 0; defeats += sum.defeats || 0; money += sum.money || 0;
-          let pool = 0;
-          for (const [k, n] of (sum.itemList || [])) { let v = 0; if (/^exp-candy/.test(k)) { try { v = G.expCandyXp(k) || 0; } catch (e) { v = XPC[k] || 0; } } pool += v * n; candy += v * n; if (k === 'starf-berry') starf += n; }
-          if (feed && pool > 0) {
-            for (let guard = 0; guard < 6 && pool > 1; guard++) {
-              const need = mons.map(m => S.mons.find(x => x.uid === m.uid) || m).filter(m => m.level < 100);
-              if (!need.length) break;
-              const each = pool / need.length; pool = 0;
-              for (const m of need) { const before = cum(m); G.gainXp(m, each); const used = cum(m) - before; pool += Math.max(0, each - used); fed += Math.min(each, used); }
-            }
-          }
-          res.forEach(r => { const m = S.mons.find(x => x.uid === r.m.uid) || r.m; r.lv = m.level; r.lvAt.push(m.level); if (r.at100 == null && m.level >= 100) r.at100 = hours; });
-          say(`⏳ ${tag} ${hm(hours)} 지남… ${res.filter(r => r.o.level < 100).map(r => `${nm(r.o.id)} Lv${r.lv}`).join(', ')}`);
-          await new Promise(r2 => setTimeout(r2, 0));
-          if (res.every(r => r.at100 != null)) break;
-        }
-      } catch (e) { err = String(e).slice(0, 80); }
-      finally {
-        Date.now = dn;
-        restoreAll(sn);
-        for (const [m, j] of teamJ) { const x = JSON.parse(j); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, x); }
-        st.zone = null; st.battle = null; st.league = null; st.tower = null; st.event = null;
-      }
-      return { ch, res, battles, defeats, money, candy, starf, hours, err, fed };
-    };
-    let busy = false;
-    q('#lvrun').onclick = async () => {
-      if (busy) return;
-      const mons = ins().map(i => byLabel.get(i.value.trim())).filter(Boolean);
-      const bad = ins().filter(i => i.value.trim() && !byLabel.get(i.value.trim()));
-      if (!mons.length || bad.length) { q('#lvmsg').textContent = '❌ 목록에서 골라줘'; return; }
-      busy = true; window.__pcStop = false;
-      const ch = +q('#lvch').value, MAXH = +q('#lvmax').value, feed = !!(q('#lvfeed') || {}).checked, buff = !!(q('#lvbuff') || {}).checked;
-      const say = t => { q('#lvmsg').textContent = t; };
-      const name = c => (opts.find(o => o[0] === c) || [0, c + '챕터'])[1].replace(/ \(\d+챕터\)/, '');
-      const runs = [];
-      try {
-        runs.push(await simRun(ch, mons, MAXH, feed, say, name(ch), buff));
-        if (gh >= 0 && ch !== gh && !window.__pcStop) runs.push(await simRun(gh, mons, MAXH, feed, say, '비교: 자이언트홀', buff));
-      } finally { busy = false; }
-      if (runs[0].err && !runs[0].hours) { say('❌ ' + runs[0].err); return; }
-      say(window.__pcStop ? '⏹ 멈춤 (거기까지 계산한 결과)' : '✅ 완료');
-      const cell = (R, r) => r.start >= 100 ? '-' : r.at100 != null ? `<b>${hm(r.at100)}</b>` : `${hm(R.hours)}↑ (Lv${r.lv})`;
-      const after1 = r => r.start >= 100 ? '' : ` <span style="font-size:11px;color:#888">1시간 뒤 Lv${r.lvAt[1] ?? r.lvAt[0] ?? r.start}</span>`;
-      const best = (i) => { const v = runs.map(R => { const r = R.res[i]; return r.at100 != null ? r.at100 : 1e9; }); return v.indexOf(Math.min(...v)); };
-      const head = runs.map(R => `<td><b>${name(R.ch)}</b></td>`).join('');
-      const rows = runs[0].res.map((r0, i) => {
-        if (r0.start >= 100) return '';
-        const bi = runs.length > 1 ? best(i) : -1;
-        return `<tr style="border-top:1px solid #e4defa"><td>${nm(r0.o.id)}${r0.o.shiny ? '★' : ''} Lv${r0.start}</td>${runs.map((R, k) => `<td style="${k === bi ? 'background:#e9fbe9' : ''}">${cell(R, R.res[i])}${after1(R.res[i])}</td>`).join('')}</tr>`;
-      }).join('');
-      const line = (lab, f) => `<tr style="border-top:1px solid #e4defa;font-size:12px;color:#555"><td>${lab}</td>${runs.map(R => `<td>${f(R)}</td>`).join('')}</tr>`;
-      q('#lvout').innerHTML = `<table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:13px">
-        <tr style="color:#666;font-size:12px"><td>Lv100까지</td>${head}</tr>${rows || '<tr><td colspan="3">팀이 전부 Lv100이야</td></tr>'}
-        ${line('승률', R => `${R.battles ? ((1 - R.defeats / R.battles) * 100).toFixed(1) : 0}% <span style="color:#888">(패배 ${R.defeats})</span>`)}
-        ${line('시간당 돈', R => R.hours ? `${Math.round(R.money / R.hours / 1e4)}만` : '-')}
-        ${line('시간당 사탕', R => R.candy && R.hours ? `${Math.round(R.candy / R.hours / 1e5) / 10}백만 경험치어치${feed ? ' (먹임)' : ''}` : '없음')}
-        ${line('시간당 스타열매', R => R.starf && R.hours ? `${(R.starf / R.hours).toFixed(1)}개` : '없음')}
-        ${line('계산한 시간', R => hm(R.hours))}</table>
-        <div style="font-size:11px;color:#666;margin-top:4px">${buff ? '열매 버프(경험치·돈·레어 아이템) 켠 상태 · ' : '열매 버프 없이 · '}초록 칸 = 더 빨리 Lv100 · 게임의 '자리 비운 동안' 계산을 30분 단위로 돌려서 ±30분 오차 · 패배가 많으면 강한 포켓몬을 더 넣어줘.</div>`;
     };
   })();
 
@@ -3017,7 +2626,7 @@
   (() => {
     const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
     if (!host || host.querySelector('.pctabs')) return;
-    const secs = [['secDY', '📅 오늘'], ['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secGD', '📚 공략'], ['secRT', '🧭 루트'], ['secSL', '🎰 슬롯'], ['secTW', '🗼 타워'], ['secLV', '📈 렙업'], ['secSQ', '🎲 순번'], ['secMK', '🔁 교환'], ['secPR', '🍡 포록'], ['secCR', '📜 포획']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
+    const secs = [['secDY', '📅 오늘'], ['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secSL', '🎰 슬롯'], ['secTW', '🗼 타워'], ['secSQ', '🎲 순번'], ['secMK', '🔁 교환'], ['secPR', '🍡 포록'], ['secCR', '📜 포획']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
     const keep = new Set(ROOT === document ? [] : [...host.children].slice(0, 3));
     const el = document.createElement('div'); el.id = 'secEL';
     [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV|DY|SQ|MK|PR|CR)$/.test(c.id)).forEach(c => el.appendChild(c));
@@ -3028,23 +2637,23 @@
     const TI = {
       secDY: ['#f08c00', '<path d="M4 6h16v14H4zM4 10.5h16M8 3v4M16 3v4M9 15l2 2 4-4"/>'], secEL: ['#5566f5', '<path d="M4 4l12 12M20 4L8 16M6 13l5 5M18 13l-5 5M4 20l3-3M20 20l-3-3"/>'],
       secUG: ['#8a6d3b', '<path d="M4 9.5C9 3.5 15 3.5 20 9.5M12 5v16"/>'], secCD: ['#ec4899', '<circle cx="12" cy="12" r="4.5"/><path d="M8.5 9L4 6v5l3.5 1M15.5 15l4.5 3v-5l-3.5-1"/>'],
-      secBL: ['#e03131', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'], secGD: ['#2b8a3e', '<path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/>'],
-      secRT: ['#0c8599', '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'], secSL: ['#c99700', '<path d="M3 5h15v14H3zM8 5v14M13 5v14M18 12h3V7"/>'],
-      secTW: ['#7048e8', '<path d="M7 21V9l5-5 5 5v12M7 13h10M10 21v-4h4v4"/>'], secLV: ['#099268', '<path d="M4 20h16M5 15l5-5 3 3 6-7M14.5 6H19v4.5"/>'],
+      secBL: ['#e03131', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'], 
+      secSL: ['#c99700', '<path d="M3 5h15v14H3zM8 5v14M13 5v14M18 12h3V7"/>'],
+      secTW: ['#7048e8', '<path d="M7 21V9l5-5 5 5v12M7 13h10M10 21v-4h4v4"/>'], 
       secSQ: ['#9c36b5', '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01"/>'], secMK: ['#1c7ed6', '<path d="M4 8h15l-3.5-3.5M20 16H5l3.5 3.5"/>'],
       secPR: ['#e8590c', '<circle cx="12" cy="6" r="3"/><circle cx="12" cy="13" r="3"/><path d="M12 16v5"/>'], secCR: ['#495057', '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>'],
     };
     const bar = document.createElement('div'); bar.className = 'pctabs';
     if (window.__pc100 === undefined) window.__pc100 = true;  // 기본: 항상 Lv100으로 계산
     bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}" style="--tc:${TI[id][0]}"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${TI[id][1]}</svg></span>${t.replace(/^\S+ /, '')}</button>`).join('') + `<div class="pctools"><button id="pcstop" title="계산 중지">⏹ 중지</button><button id="pcreset" title="입력한 팀·결과·뺀 포켓몬·기술 잠금을 전부 비우기">🧹 초기화</button><button id="pc100" title="사탕공장·포켓블록 보스·지하탐사 계산(시뮬·추천·뭘 더 키우면)에서 Lv100 미만 포켓몬을 Lv100으로 치고 계산. 엘리트·리그는 아래 \'레벨100\' 체크로 따로 정해">📈 Lv100 가정: 켬 (사탕공장·블록보스·지하)</button></div>`;
-    const first = host.querySelector('#secUG,#secCD,#secBL,#secGD,#secRT,#secSL,#secTW,#secLV,#secDY,#secSQ,#secMK,#secPR,#secCR');
+    const first = host.querySelector('#secUG,#secCD,#secBL,#secSL,#secTW,#secDY,#secSQ,#secMK,#secPR,#secCR');
     host.insertBefore(bar, first); host.insertBefore(el, first);
     const style = document.createElement('style');
     style.textContent = String.raw`
       .pcui{--ink:#1c2140;--sub:#6a7090;--ln:#e4e7f4;--bg:#f6f7fd;--acc:#5566f5;color:var(--ink);font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
       #pcsim.pcui{border:0!important;border-radius:20px!important;padding:14px!important;background:var(--bg)!important;box-shadow:0 12px 40px #1c214040!important}
       #stepSim.pcui{background:transparent;border:0;padding:0}
-      .pcui .pctabs{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;background:#fff;border:1px solid var(--ln);border-radius:18px;padding:10px;margin:8px 0 12px;position:static}
+      .pcui .pctabs{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;background:#fff;border:1px solid var(--ln);border-radius:18px;padding:10px;margin:8px 0 12px;position:static}
       .pcui .pctabs button[data-s]{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;min-height:0;padding:7px 2px 6px;border:0;background:transparent;border-radius:14px;font-size:12px;font-weight:700;color:#4a5070;cursor:pointer;white-space:nowrap;transition:background .15s}
       .pcui .pctabs .ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;background:color-mix(in srgb,var(--tc) 14%,#fff);color:var(--tc);transition:transform .15s,background .15s}
       .pcui .pctabs .ic svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -3077,7 +2686,7 @@
       .pcui #pcsync{background:#fff!important;border:1px solid var(--ln);border-radius:14px!important;padding:8px 10px!important}
       .pcui table{border-radius:10px;overflow:hidden}.pcui summary{cursor:pointer;font-weight:600}
       .pcui h2{font-size:16px;margin:0 0 8px}
-      @media(max-width:560px){.pcui .pctabs{grid-template-columns:repeat(5,1fr);gap:3px;padding:8px 6px}.pcui .pctabs button[data-s]{font-size:11px;letter-spacing:-.4px}.pcui .pctabs .ic{width:36px;height:36px}}
+      @media(max-width:560px){.pcui .pctabs{grid-template-columns:repeat(4,1fr);gap:3px;padding:8px 6px}.pcui .pctabs button[data-s]{font-size:11px;letter-spacing:-.4px}.pcui .pctabs .ic{width:36px;height:36px}}
     `;
     host.appendChild(style); host.classList.add('pcui');
     secs.forEach(([id]) => { const n = host.querySelector('#' + id); if (n) n.style.setProperty('--tc', TI[id][0]); });
@@ -3093,8 +2702,8 @@
       host.querySelectorAll('.pcm,.ugm,.cdm,.blm,.lvm').forEach(x => { x.value = ''; });
       host.querySelectorAll('.pcr,.pct').forEach(x => { x.value = ''; });
       host.querySelectorAll('.pcpin,.ugpin').forEach(x => { x.checked = false; });
-      ['#pcres', '#results', '#pcrecout', '#pcinv', '#pcbanrec', '#ugout', '#ug4out', '#cdout', '#blout', '#cdinvout', '#blinvout', '#lvout', '#twout', '#rtout', '#slout'].forEach(sel => { const e2 = host.querySelector(sel); if (e2) e2.innerHTML = ''; });
-      ['#pcprog', '#prog', '#pcrecmsg', '#ugmsg', '#ug4msg', '#cdmsg', '#blmsg', '#lvmsg', '#twmsg', '#rtmsg'].forEach(sel => { const e2 = host.querySelector(sel); if (e2) e2.textContent = ''; });
+      ['#pcres', '#results', '#pcrecout', '#pcinv', '#pcbanrec', '#ugout', '#ug4out', '#cdout', '#blout', '#cdinvout', '#blinvout', '#twout', '#slout'].forEach(sel => { const e2 = host.querySelector(sel); if (e2) e2.innerHTML = ''; });
+      ['#pcprog', '#prog', '#pcrecmsg', '#ugmsg', '#ug4msg', '#cdmsg', '#blmsg', '#twmsg'].forEach(sel => { const e2 = host.querySelector(sel); if (e2) e2.textContent = ''; });
       if (window.__pcExcl) window.__pcExcl.clear();
       window.__pcBan = {}; host.querySelectorAll('.pcmv').forEach(b => { b.textContent = '기술'; });
       setTimeout(() => { window.__pcStop = false; }, 300);  // 지하에 쓴(짠) 포켓몬 목록은 초기화해도 유지
