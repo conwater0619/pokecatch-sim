@@ -2479,19 +2479,20 @@ function setup() {
       }
       h += `<div style="margin:8px 0 4px;font-weight:700">✨ 야생 이로치 조우 <span style="font-weight:400;font-size:11px;color:#666">지금까지 야생 배틀 ${wn.toLocaleString()}회 · 시간당 약 165~195회</span></div>${tbl(wl)}
         <div style="font-size:11px;color:#666;margin:2px 0 6px">기본 1/2048 · 그 지방 도감을 다 채웠으면 2배 · 스타열매 2배. 포획률은 그 이상으로 던지면 잡히는 값이야 (괄호는 누적 배틀 번호)</div>`;
-      // 1.5) 보스 포획 (v0.6.40부터 고정) — 볼을 던질 때마다 bossN이 1씩 오르고, 그 번호로 성공이 정해짐
+      // 1.5) 보스 포획 (v0.6.40부터 고정) — 볼을 던질 때마다 bossN이 1씩 오르고, 그 번호로 성공이 정해짐. 이로치·첫 포획이 같은 번호를 씀
       {
-        const bn = Math.max(0, Math.floor(+sv.bossN || 0)), top = [], near = [];
-        for (let k = bn + 1; k <= bn + 5000 && top.length < 12; k++) {
+        const bn = Math.max(0, Math.floor(+sv.bossN || 0)), list = [], C = A.CONFIG || {}, P1 = (C.LEGENDARY_CAPTURE_RATE || 3) / 255, P2 = P1 * 1.5, P0 = 0.01;
+        for (let k = bn + 1; k <= bn + 5000 && list.length < 20; k++) {
           let need = 0; for (let d = 0; d < 4; d++) need = Math.max(need, F('bosscatch', k, d));
-          need = Math.pow(need, 4); const nth = k - bn;
-          if (need < 0.01) top.push([nth, k, need]); else if (need < 0.05 && nth <= 400 && near.length < 12) near.push([nth, k, need]);
+          need = Math.pow(need, 4); if (need < P2) list.push([k - bn, k, need]);
         }
-        const hm = n => { const m = Math.round(n * 51 / 60); return m < 60 ? `약 ${Math.max(1, m)}분` : `약 ${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}`; };
+        const hm = (n, sec) => { const m = Math.max(1, Math.round(n * sec / 60)); return m < 60 ? `${m}분` : `${Math.round(m / 6) / 10}시간`; };
+        const td = (t, c) => `<td style="padding:3px 4px;text-align:center;border-top:1px solid #e9e5fb;${c || ''}">${t}</td>`, ok = '<b style="color:#16a34a">✅</b>', no = '<span style="color:#cbd5e1">–</span>';
+        const fs = list.find(x => x[2] < P0), ff = list[0];
         h += `<div style="margin:8px 0 4px;font-weight:700">⚔ 보스 포획 <span style="font-weight:400;font-size:11px;color:#666">지금까지 볼 ${bn.toLocaleString()}개 (포획이 있는 보스를 이길 때마다 1개)</span></div>
-        <div style="font-size:12px;margin-bottom:2px"><b style="color:#16a34a">1% 보스도 잡히는 번호</b> — 이로치 전설 · 메가 전설 · 아르세우스</div>${top.length ? tbl(top.map(([a, k], i) => row(`<b>${a.toLocaleString()}번째</b> <span style="color:#888">(${k.toLocaleString()}번)</span>`, `연속으로 돌리면 ${hm(a)}${i === 0 ? ' · <b>바로 다음</b>' : ''}`))) : '5,000번 안에는 없음'}
-        ${near.length ? `<details style="margin-top:4px"><summary style="font-size:12px">포획률이 더 높은 보스만 잡히는 번호 (400번째까지, 5% 이하)</summary>${tbl(near.map(([a, k, p]) => row(`<b>${a}번째</b> <span style="color:#888">(${k}번)</span>`, `포획률 ${Math.ceil(p * 1000) / 10}% 이상이면 잡힘`)))}</details>` : ''}
-        <div style="font-size:11px;color:#666;margin:2px 0 6px">전설 구역 · 이로치전 · 레이드 · 메가 전설 · 아르세우스 · 돌아다니는 전설이 <b>번호 하나를 같이 써</b>. 야생 이로치 순번이랑은 따로야. 지거나 포획이 없는 엘리트 I~V는 번호가 안 올라가. 잡히는 번호 바로 앞까지 쉬운 보스로 넘긴 다음 잡고 싶은 보스로 바꾸면 돼. 시간은 한 판 51초로 계산했어.</div>`;
+        <div style="background:#fff;border-radius:8px;padding:6px 8px;font-size:12px;margin-bottom:4px">다음 이로치 <b>${fs ? `${fs[0].toLocaleString()}번째` : '없음'}</b> · 다음 첫 포획 <b>${ff ? `${ff[0].toLocaleString()}번째${ff[2] >= P1 ? ' (열매 필요)' : ''}` : '없음'}</b></div>
+        <table style="border-collapse:collapse;font-size:12px;width:100%"><tr style="color:#666;font-size:11px"><th style="text-align:left;font-weight:600">몇 번째</th><th style="font-weight:600">✨ 이로치<br>1%</th><th style="font-weight:600">첫 포획<br>${(P1 * 100).toFixed(1)}%</th><th style="font-weight:600">첫 포획<br>+열매</th><th style="font-weight:600">시간<br>첫포획~이로치</th></tr>${list.map(([a, k, p]) => `<tr style="${p < P0 ? '' : 'background:#fff7ed'}">${td(`<b>${a.toLocaleString()}번째</b> <span style="color:#888;font-size:11px">(${k.toLocaleString()}번)</span>`, 'text-align:left;white-space:nowrap')}${td(p < P0 ? ok : no)}${td(p < P1 ? ok : no)}${td(ok)}${td(`${hm(a, 24)}~${hm(a, 51)}`, 'color:#666;font-size:11px;white-space:nowrap')}</tr>`).join('')}</table>
+        <div style="font-size:11px;color:#666;margin:4px 0 6px">이로치랑 첫 포획은 <b>번호를 같이 써</b>. 번호 하나는 한 번만 쓰고, 지나간 번호는 다시 안 와. 열매는 포획 열매(금색라즈). 시간은 첫 포획 한 판 24초, 이로치전 51초로 계산. 주황 줄은 <b>첫 포획만</b> 되는 번호야 — 그 번호 바로 앞까지 이로치전을 돌리다가 그 판만 첫 포획으로 바꾸면 이로치 쪽 손해가 없어.<br>1% 줄에는 메가 전설·아르세우스 포획도 들어가. 레이드·돌아다니는 전설도 번호를 하나씩 써. 야생 이로치 순번이랑은 따로고, 지거나 포획이 없는 엘리트 I~V는 번호가 안 올라가. 같은 전설을 250번 넘게 놓치면 첫 포획 확률이 0.1%씩 올라서 잡히는 번호가 더 많아져.</div>`;
       }
       // 2) 메가 레이드
       const RAIDS = [['slowbronite', '야도란'], ['gyaradosite', '갸라도스'], ['absolite', '앱솔'], ['abomasite', '눈설왕'], ['pidgeotite', '피죤투'], ['manectite', '썬더볼트'], ['altarianite', '파비코리'], ['glalitite', '얼음귀신'], ['sharpedonite', '샤크니아'], ['lucarionite', '루카리오', 1, 1]];
