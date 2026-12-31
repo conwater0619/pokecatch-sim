@@ -2078,10 +2078,17 @@ function setup() {
         <label style="font-size:12px">쓸 돈 최대 <input id="slbud" type="number" min="0" step="1000000" style="width:110px" placeholder="비우면 가진 돈"></label>
         <label style="font-size:12px">미리보기 <select id="sllook"><option>200</option><option selected>500</option><option>1000</option></select>판</label>
         <button id="slrun">계산</button></div>
+      <div id="slbets" style="display:flex;gap:4px 10px;flex-wrap:wrap;align-items:center;margin:6px 0;font-size:13px"><b style="font-size:12px">쓸 배율</b>${BETS.map(b => `<label style="display:inline-flex;align-items:center;gap:3px;padding:4px 0"><input type="checkbox" class="slbet" value="${b}"${(window.__slOff || []).includes(b) ? '' : ' checked'}> ×${b}</label>`).join('')}<button id="slall" style="font-size:12px">전부 켜기</button></div>
       <div id="slout" style="font-size:13px"></div>
       <div style="font-size:11px;color:#666;margin-top:6px">[계산]을 누를 때마다 이 브라우저의 최신 세이브를 다시 읽어 (새로고침 필요 없음). 다른 기기에서 돌렸으면 그 기기 세이브가 넘어온 뒤에 계산해 · 앱은 세이브를 다시 붙여넣기. 중간에 다른 배팅·줄 수로 한 판이라도 돌리면 그 조합의 순서만 한 칸 넘어가.</div>`;
     host.appendChild(w);
+    const betsOn = () => [...w.querySelectorAll('.slbet')].filter(c => c.checked).map(c => +c.value);
+    const betChange = () => { const on = betsOn(); window.__slOff = BETS.filter(b => !on.includes(b)); if (q('#slout').innerHTML) q('#slrun').click(); };
+    w.querySelectorAll('.slbet').forEach(c => { c.onchange = betChange; });
+    q('#slall').onclick = () => { w.querySelectorAll('.slbet').forEach(c => { c.checked = true; }); betChange(); };
     q('#slrun').onclick = () => {
+      const USE = betsOn();
+      if (!USE.length) { q('#slout').innerHTML = '<div style="color:#dc2626">배율을 하나 이상 체크해 줘.</div>'; return; }
       const sv = readSave();
       const sq = (sv.casino && sv.casino.n && sv.casino.n.sq) || {};
       const money = +sv.money || 0;
@@ -2091,7 +2098,7 @@ function setup() {
       const LOOK = +q('#sllook').value;
       // 조합마다 앞으로 LOOK판 결과
       const seqs = [];
-      for (const ua of [3]) for (const bet of BETS) {  // 게임엔 줄 수 고르는 버튼이 없어서 항상 5줄
+      for (const ua of [3]) for (const bet of USE) {  // 게임엔 줄 수 고르는 버튼이 없어서 항상 5줄
         const key = `${bet}x${ua}`, n0 = Math.max(0, Math.floor(+sq[key] || 0));
         const r = []; for (let k = 0; k < LOOK; k++) r.push(spin(key, n0 + k, ua));
         seqs.push({ key, bet, ua, n0, r, pos: 0 });
@@ -2127,10 +2134,10 @@ function setup() {
       }).join('');
       q('#slout').innerHTML = `
         <div style="margin:4px 0">돈 <b>${fmt(money)}</b>원 · 코인 <b>${fmt(coins)}</b> · 그냥 5줄로 아무렇게나 돌리면 평균 ${per(avg5)}</div>
-        <div style="margin:8px 0 4px;font-weight:700;color:#b45309">🎯 코인 ${fmt(goal)}개 모으는 제일 싼 순서</div>
+        <div style="margin:8px 0 4px;font-weight:700;color:#b45309">🎯 코인 ${fmt(goal)}개 모으는 제일 싼 순서${USE.length < BETS.length ? ` <span style="font-weight:400;font-size:11px;color:#666">(${USE.map(b => '×' + b).join(' ')}만 써서)</span>` : ''}</div>
         ${plan.length ? plan.map((p, i) => `<div style="border-top:1px solid #f1dfb8;padding:5px 0"><b>${i + 1}.</b> 배팅 <b>×${p.s.bet}</b> · <b>${NL[p.s.ua]}줄</b>로 <b>${p.k}판</b> 돌리기 <span style="color:#666;font-size:12px">(${p.s.n0 + p.from + 1}~${p.s.n0 + p.from + p.k}번째)</span><br><span style="font-size:12px">돈 -${fmt(p.cost)} → 코인 +${fmt(p.gain)} · ${per(p.e)}${p.bigs.length ? ` · 🎰 ${p.bigs.slice(0, 3).join(', ')}` : ''}</span></div>`).join('')
           + `<div style="border-top:2px solid #f1dfb8;padding:5px 0"><b>합계</b> 돈 -${fmt(totCost)} → 코인 +${fmt(got)} (${per(got / Math.max(1, totCost) * 2500)})${got < goal ? ` · ⚠ 미리보기 ${LOOK}판 안에선 목표까지 못 가. 미리보기를 늘리거나 돈을 더 써야 해` : ''}</div>`
-          : '<div>돈이 부족하거나 미리보기 안에 코인이 나오는 판이 없어.</div>'}
+          : '<div>돈이 부족하거나 고른 배율로는 미리보기 안에 코인이 나오는 판이 없어.</div>'}
         <div style="font-size:11px;color:#666">순서대로만 돌리면 돼. 같은 배팅·줄 수 조합 안에선 앞 판을 건너뛸 수 없어서, 대박 앞에 있는 꽝 판 값까지 계산에 들어가 있어.</div>
         <div style="margin:10px 0 4px;font-weight:700">5줄 기준 배팅별 다음 대박</div>
         <table style="width:100%;font-size:12px;border-collapse:collapse"><tr style="color:#666"><td>배팅</td><td style="text-align:right">지금까지</td><td>다음 777</td><td>다음 BAR</td><td>다음 10판 (5줄 코인 × 배팅 전)</td></tr>${next}</table>`;
