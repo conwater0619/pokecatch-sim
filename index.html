@@ -110,6 +110,7 @@ $('#load').onclick = async () => {
     src = src.replace(pj, 'function ' + pjm[1] + '(){return!0;');
       {const r1 = /([\w$]+)\?!([\w$]+)\.eliteOpen\(([\w$]+)\)\|\|!/; src = src.replace(r1, '$1?!');
        const r3 = /([\w$]+)===2:[\w$]+\.eliteOpen\([\w$]+\)&&\(/; src = src.replace(r3, '$1===2:(');  // 이로치전도 아직 못 여는 상대(이번 주 테오키스 폼 등)까지 계산되게
+       const r4 = /state:([\w$]+),second:([\w$]+),trio:([\w$]+),three:([\w$]+),trioHp:([\w$]+),trioTips:([\w$]+),shinyId:([\w$]+)/; src = src.replace(r4, (m, a, b, c, d, e, f, g) => `state:(...x)=>window.__WBF||${a}(...x),second:${b},trio:(...x)=>window.__WBF?window.__WBF.second.types:${c}(...x),three:(...x)=>window.__WBF?!0:${d}(...x),trioHp:${e},trioTips:${f},shinyId:(...x)=>window.__WBF?493:${g}(...x)`); src = src.replace(/,caught:([\w$]+),catchable:/, ',caught:(...x)=>window.__WBF?!0:$1(...x),catchable:');  // 아르세우스 두 번째 방패 타입을 골라서 계산
        const r2 = /[\w$]+\.LegendZones\.shut\(([\w$]+)\.zone\.id\)\|\|/; src = src.replace(r2, '');}
       {const rc = /function ([\w$]+)\(\)\{const ([\w$]+)=([\w$]+)\(\);return ([\w$]+)\?\.day===\2\?\4:([\w$]+)\(\)\?/; src = src.replace(rc, 'function $1(){const $2=$3();if(window.__CT)return{day:$2,type:window.__CT};return $4?.day===$2?$4:$5()?');}
 
@@ -164,6 +165,7 @@ function setup() {
       let f = z.id; try { f = LZ0.eliteFoe(z) || z.id; } catch (e) {}
       out.push([z.id, (REG[z.region] || z.region || '') + ' · ' + (G.DEX[f]?.name || f)]);
     }
+    if (!seen.has(493) && A.WorldBoss) out.push([493, '👑 아르세우스 (엘리트·이로치전)']);
     for (const reg of ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos']) {
       let open = true; try { open = LZ0.leagueOpen(reg); } catch (e) {}
       if (open) out.push(['L:' + reg, '리그 · ' + REG[reg]]);
@@ -232,6 +234,7 @@ function setup() {
 
   const isLeague = b => String(b).startsWith('L:');
   const parseBoss = v => isLeague(v) ? v : +v;
+  const wbTypes = () => (window.__WB3 && window.__WB3.length === 3 ? window.__WB3 : ['fire', 'water', 'grass']);  // 아르세우스 두 번째 방패 타입 3개
   const leagueFoes = reg => {
     const keep = S.eliteLeague && S.eliteLeague[reg];
     S.eliteLeague = S.eliteLeague || {};
@@ -284,6 +287,13 @@ function setup() {
     const zz0 = (() => { try { return A.LegendZones.get(B); } catch (e) { return null; } })(), keepW = {};
     if (zz0) for (const k of ['when', 'moon']) if (k in zz0) { keepW[k] = zz0[k]; try { delete zz0[k]; } catch (e) {} }
     const back = () => { if (zz0) Object.assign(zz0, keepW); if (keepZ === undefined) delete S.eventTeams[zk]; else S.eventTeams[zk] = keepZ; S.road = keepRoad; S.team = uids; };
+    // 아르세우스(v0.6.40): 두 번째 방패의 타입 3개로 계속 바뀌며 싸움. 계산하는 동안만 레이드가 열리고 방패가 깨진 상태로 봄
+    if (B === 493 && A.WorldBoss) {
+      const s0 = (() => { try { return A.WorldBoss.state(); } catch (e) { return null; } })() || {}, now = Date.now();
+      const fk = { ...s0, n: s0.n || 1, phase: 'capture', fallAt: now - 1, captureEnd: now + 864e5, second: { ...(s0.second || {}), types: wbTypes(), fallAt: now - 1 } };
+      Object.assign(S.elite[B], { ed: fk.n, r: { t: tier - 1, ats: {} } });
+      window.__WBF = fk;
+    }
     try {
     if (!A.Adventure.startZone(B, tier)) return null;
     let frac = 0, chk = false;
@@ -297,12 +307,25 @@ function setup() {
       }
     }
     return 0;
-    } finally { back(); }
+    } finally { back(); window.__WBF = null; }
   };
   const battle = (B, tier) => { const r = runBattle(B, tier); return r === null ? null : r === 1; };
 
   const MOBILE = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (window.innerWidth || 1000) < 700;
   const ROOT = document;
+  // ===== 👑 아르세우스 두 번째 방패 타입 고르기 =====
+  (() => {
+    const bs = ROOT.querySelector('.pcboss') || ROOT.querySelector('#boss'); if (!bs || !A.WorldBoss || !A.WorldBoss.trio) return;
+    const KT = { normal: '노말', fire: '불꽃', water: '물', grass: '풀', electric: '전기', ice: '얼음', fighting: '격투', poison: '독', ground: '땅', flying: '비행', psychic: '에스퍼', bug: '벌레', rock: '바위', ghost: '고스트', dragon: '드래곤', dark: '악', steel: '강철', fairy: '페어리' };
+    window.__WB3 = window.__WB3 || ['fire', 'water', 'grass'];
+    const w = document.createElement('div'); w.id = 'wb3'; w.style.cssText = 'display:none;margin:6px 0;padding:6px 8px;background:#fdf4ff;border-radius:8px;font-size:13px';
+    w.innerHTML = `<b>👑 두 번째 방패 타입 3개</b> ${[0, 1, 2].map(i => `<select class="wb3t" data-i="${i}" style="font-size:13px">${Object.entries(KT).map(([k, v]) => `<option value="${k}"${window.__WB3[i] === k ? ' selected' : ''}>${v}</option>`).join('')}</select>`).join(' ')}
+      <div style="font-size:11px;color:#666;margin-top:4px">레이드에서 두 번째 방패가 나오면 그 타입 세 개를 골라 줘. 엘리트랑 이로치전의 아르세우스는 체력이 3분의 1씩 줄 때마다 이 세 타입으로 바뀌고, 순서는 매번 무작위야. 회차마다 게임이 난이도를 따로 조정하면 실제 승률은 조금 다를 수 있어.</div>`;
+    (bs.closest('div') || bs).after(w);
+    const show = () => { w.style.display = String(bs.value) === '493' ? '' : 'none'; };
+    w.querySelectorAll('.wb3t').forEach(s => s.onchange = () => { window.__WB3 = [...w.querySelectorAll('.wb3t')].map(x => x.value); bs.dispatchEvent(new Event('change', { bubbles: true })); });
+    bs.addEventListener('change', show); show();
+  })();
   // ===== 자동 추천 =====
   const REC = (() => {
     const q = s => [...ROOT.querySelectorAll(s)];
