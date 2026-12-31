@@ -682,8 +682,8 @@ function setup() {
       ${[0, 1, 2].map(i => `<div style="display:flex;gap:4px;margin:4px 0"><input class="ugm" list="${DLID}" placeholder="${i + 1}번" style="flex:1;font-size:14px;min-width:0"><label title="추천할 때 고정" style="font-size:12px"><input type="checkbox" class="ugpin">📌</label></div>`).join('')}
       <label style="font-size:12px"><input type="checkbox" id="ugskip" checked> 오늘 이미 지하 간 포켓몬·탐사 중·방금 4칸으로 짠 포켓몬은 추천에서 빼기</label>
       <div style="margin:6px 0"><button id="ugrun">시뮬 돌리기</button> <button id="ugrec">추천 찾기</button> <span id="ugmsg" style="font-size:12px"></span></div>
-      <div style="font-size:11px;color:#666">지금 랭크 그대로 · Lv100으로 계산 계산 · 결과는 도달 층 평균(최저~최고)</div>
-      <div id="ugout"></div>`;
+      <div id="ugout"></div>
+      <div style="font-size:11px;color:#666">지금 랭크 그대로 · Lv100으로 계산 · 결과는 도달 층 평균(최저~최고)</div><i id="ugend"></i>`;
     (ROOT === document ? document.getElementById('stepSim') : ROOT).appendChild(wrap);
     const clone = m => { const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m)); if (window.__pc100 && o.level < 100) { o.level = 100; o.xp = 0; } return o; };
     const isMega = id => !!(G.DEX[id] || {}).mega;
@@ -828,7 +828,7 @@ function setup() {
           <div style="display:flex;gap:4px"><input id="ug4exin" list="${DLID}" placeholder="아껴 둘 포켓몬 고르기" style="flex:1;min-width:0;font-size:14px"><button id="ug4exadd">빼 두기</button></div>
           <div id="ug4exl" style="margin-top:4px"></div></details>
         <div id="ug4out"></div>`;
-      q('#ugout').before(box);
+      q('#ugend').before(box);
       const drawEx = () => {
         const L = exList(); q('#ug4exn').textContent = L.length ? `(${L.length}마리 빼는 중)` : '';
         q('#ug4exl').innerHTML = L.length ? L.map(u => { const m = own.find(x => x.uid === u) || FRIENDS.find(x => x.uid === u); const t = m ? (o => nm(o.id) + (o.shiny ? '★' : '') + ' R' + (o.rank || 0) + (m.frName ? ' 🤝' : ''))(clone(m)) : (/^pcguest-/.test(u) ? '친구 포켓몬' : '지금 박스에 없는 포켓몬'); return `<button class="ug4exx" data-u="${String(u).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';')}" style="font-size:11px;margin:1px">${t} ✕</button>`; }).join('') + ' <button id="ug4exclr" style="font-size:11px">전부 풀기</button>' : '<span style="color:#666">빼 둔 포켓몬이 없어. 결과에 나온 포켓몬 옆 🚫를 눌러도 돼</span>';
