@@ -2208,7 +2208,7 @@
     const w = document.createElement('div');
     w.id = 'secSQ'; w.style.cssText = 'margin-top:12px;padding:8px;background:#f5f3ff;border-radius:8px';
     w.innerHTML = `<b>🎲 순번표</b> <button id="sqrun" style="font-size:12px">다시 계산</button> <span id="sqmsg" style="font-size:12px;color:#666"></span>
-      <div style="font-size:11px;color:#666;margin:4px 0">게임은 계정마다 정해진 순서(고정 난수)로 이로치·보스 포획·메가스톤을 정해. 그래서 앞으로 몇 번째에 나오는지 미리 알 수 있어. 숫자는 전부 "지금부터 N번째"야 (다음이 1번째). 세이브만 읽고 아무것도 안 바꿔.</div>
+      <div style="font-size:11px;color:#666;margin:4px 0">게임은 계정마다 정해진 순서(고정 난수)로 이로치·알·보스 포획·메가스톤을 정해. 그래서 앞으로 몇 번째에 나오는지 미리 알 수 있어. 숫자는 전부 "지금부터 N번째"야 (다음이 1번째). 세이브만 읽고 아무것도 안 바꿔.</div>
       <div id="sqout" style="font-size:13px"></div>`;
     host.appendChild(w);
     const q = s => ROOT.querySelector(s);
@@ -2230,6 +2230,24 @@
       }
       h += `<div style="margin:8px 0 4px;font-weight:700">✨ 야생 이로치 조우 <span style="font-weight:400;font-size:11px;color:#666">지금까지 야생 배틀 ${wn.toLocaleString()}회 · 시간당 약 165~195회</span></div>${tbl(wl)}
         <div style="font-size:11px;color:#666;margin:2px 0 6px">기본 1/2048 · 그 지방 도감을 다 채웠으면 2배 · 스타열매 2배. 포획률은 그 이상으로 던지면 잡히는 값이야 (괄호는 누적 배틀 번호)</div>`;
+      // 1.2) 알 이로치·뾰족귀 피츄 — 알을 낳을 때마다 laid가 1씩 오르고, 그 번호의 숫자가 합격선보다 작으면 이로치
+      {
+        const PC = (A.CONFIG || {}).PENSION || {}, ps = sv.pension || {}, eggs = Array.isArray(ps.eggs) ? ps.eggs : [];
+        const laid = Number.isFinite(ps.laid) ? ps.laid : (+(sv.stats && sv.stats.hatched) || 0) + eggs.length;
+        const sup = (ps.mons || []).filter(x => x && x.sup && x.mon), dit = sup.map(x => x.mon).find(m => m.id === 132), lift = sup.some(x => x.mon.id === 494) ? 1 : 0;
+        const tab = (PC.SUPPORTS && PC.SUPPORTS.eggs && PC.SUPPORTS.eggs.v) || [1], mul = dit && dit.shiny ? tab[Math.min(tab.length - 1, (+dit.rank || 0) + lift)] || 1 : 1;
+        const n1 = (PC.SHINY_RATE || 1 / 512) * mul, p1 = (PC.SHINY_PARENT_RATE || 1 / 16) * mul, bm = PC.SHINY_BERRY_MULT || 2, SPK = PC.SPIKY_PICHU, spOwn = !SPK || (sv.dex && sv.dex[SPK.form]);
+        const el = [];
+        for (let k = laid; k < laid + 1500 && el.length < 14; k++) {
+          const v = F('egg', k), spk = !spOwn && F('egg', k, 2) < SPK.rate; if (v >= p1 * bm && !spk) continue;
+          const c = v < n1 ? '<b style="color:#16a34a">아무 부모나</b>' : v < Math.min(n1 * bm, p1) ? '이로치 부모 <b>또는</b> 루베열매' : v < p1 ? '<b>이로치 부모</b>' : v < p1 * bm ? '이로치 부모 <b>+</b> 루베열매' : '';
+          const r = F('egg', k, 1), slot = [2, 3, 4].map(n => Math.floor(r * n) + 1).join(' · ');
+          el.push(row(`<b>${(k - laid + 1).toLocaleString()}번째</b> <span style="color:#888">(${(k + 1).toLocaleString()})</span>`, `${c}${spk ? `${c ? '<br>' : ''}🌟 <b style="color:#b45309">뾰족귀 피츄</b> · 부모가 피카츄나 라이츄` : ''} <span style="color:#888;font-size:11px">뽑히는 부모 칸 ${slot}</span>`));
+        }
+        const inn = eggs.filter(e => Number.isInteger(e.k)).map(e => { const rt = x => (x.sp ? (+x.sp === 2 ? PC.SHINY_PARENT_RATE || 1 / 16 : PC.SHINY_PARENT_RATE_OLD || .1) : PC.SHINY_RATE || 1 / 512) * (x.bx ? bm : 1) * (x.sd || 1); return `${nm(e.id)} ${F('egg', e.k) < rt(e) ? '✨<b>이로치</b>' : '일반'}${e.two && Number.isInteger(e.two.k) ? ` (쌍둥이 ${F('egg', e.two.k) < rt({ ...e, bx: e.two.bx }) ? '✨<b>이로치</b>' : '일반'})` : ''}`; });
+        h += `<div style="margin:8px 0 4px;font-weight:700">🥚 알 이로치 <span style="font-weight:400;font-size:11px;color:#666">지금까지 낳은 알 ${laid.toLocaleString()}개${mul > 1 ? ` · 메타몽★ ×${mul}` : ''}</span></div>${inn.length ? `<div style="background:#fff;border-radius:8px;padding:6px 8px;font-size:12px;margin-bottom:4px">부화 중: ${inn.join(', ')}</div>` : ''}${tbl(el)}
+        <div style="font-size:11px;color:#666;margin:2px 0 6px">"N번째로 <b>낳는</b> 알"이야. 부모랑 루베열매는 알을 낳는 순간에 맞춰져 있어야 해. 부모를 여럿 넣으면 그중 하나가 뽑히는데, "뽑히는 부모 칸 1 · 2 · 3"은 부모가 2 · 3 · 4마리일 때 몇 번째 애가 뽑히는지야. 쌍둥이가 나오면 번호를 하나 더 써. 메타몽을 바꾸면 결과가 달라져.</div>`;
+      }
       // 1.5) 보스 포획 (v0.6.40부터 고정) — 볼을 던질 때마다 bossN이 1씩 오르고, 그 번호로 성공이 정해짐. 이로치·첫 포획이 같은 번호를 씀
       {
         const bn = Math.max(0, Math.floor(+sv.bossN || 0)), list = [], C = A.CONFIG || {}, P1 = (C.LEGENDARY_CAPTURE_RATE || 3) / 255, P2 = P1 * 1.5, P0 = 0.01;
@@ -2275,7 +2293,6 @@
       { const KEYS = [['aerodactylite', '프테라'], ['steelixite', '강철톤'], ['sablenite', '깜까미']], st = Object.fromEntries(KEYS.map(([k]) => [k, own(k)])), n = +(sv.under && sv.under.opened && sv.under.opened[4]) || 0, seq = [];
         for (let i = n; i < n + L && seq.length < 6; i++) { const J = KEYS.filter(([k]) => !(st[k][0] && st[k][1])); if (!J.length) break; if (F('geode4', i, 20) >= 0.1) continue; const [y, yn] = J[Math.min(J.length - 1, Math.floor(F('geode4', i, 21) * J.length))], sh = st[y][0] ? 1 : st[y][1] ? 0 : (F('geode4', i, 22) < 0.1 ? 1 : 0); st[y][sh] = 1; seq.push(`${i - n + 1}번째 ${yn} ${sh ? '<b>이로치</b>' : '일반'}`); }
         h += `<div style="margin:8px 0 4px;font-weight:700">⛏ 지하 슈프림 원석 (N번째로 깔 때)</div>${seq.join(' → ') || '전부 보유'}`; }
-      h += `<div style="font-size:11px;color:#666;margin-top:8px">알 이로치는 부화할 때 서버가 정해서 미리 알 수 없어 (이로치 부모 1/16, 블루리 2배)</div>`;
       q('#sqout').innerHTML = h;
       const d = new Date(); q('#sqmsg').textContent = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')} 세이브 기준`;
     };
