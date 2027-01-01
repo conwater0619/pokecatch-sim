@@ -2153,17 +2153,17 @@ function setup() {
         h += `<div style="margin:8px 0 4px;font-weight:700">🥚 알 이로치 <span style="font-weight:400;font-size:11px;color:#666">지금까지 낳은 알 ${laid.toLocaleString()}개${mul > 1 ? ` · 메타몽★ ×${mul}` : ''}</span></div>${inn.length ? `<div style="background:#fff;border-radius:8px;padding:6px 8px;font-size:12px;margin-bottom:4px">부화 중: ${inn.join(', ')}</div>` : ''}${tbl(el)}
         <div style="font-size:11px;color:#666;margin:2px 0 6px">"N번째로 <b>낳는</b> 알"이야. 부모랑 루베열매는 알을 낳는 순간에 맞춰져 있어야 해. 부모를 여럿 넣으면 그중 하나가 뽑히는데, "뽑히는 부모 칸 1 · 2 · 3"은 부모가 2 · 3 · 4마리일 때 몇 번째 애가 뽑히는지야. 쌍둥이가 나오면 번호를 하나 더 써. 메타몽을 바꾸면 결과가 달라져.</div>`;
       }
-      // 1.3) 지라치 소원 · 화석 — 소원은 빈 횟수(prep.wishes), 화석·선물 교환 포켓몬은 fossilN으로 정해짐
+      // 1.3) 지라치 소원 · 화석 — 소원은 빈 횟수(v0.6.41부터 wish.n, 그전엔 prep.wishes), 화석·선물 교환 포켓몬은 fossilN으로 정해짐
       {
-        const W = (((A.CONFIG || {}).PENSION || {}).SUPPORTS || {}).wish;
+        const W1 = (A.CONFIG || {}).WISH, W = W1 || (((A.CONFIG || {}).PENSION || {}).SUPPORTS || {}).wish;
         if (W && W.gifts && W.rare) {
           const NMW = { money: n => `돈 ${(n / 1e4).toLocaleString()}만`, 'rare-candy': n => `이상한사탕 ${n}개`, 'exp-candy-big': n => `경험사탕 빅 ${n}개`, geode: n => `<b>${['흔한', '조금 드문', '드문', '전설', '지존'][Math.min(4, n)]} 원석</b>`, hatch: () => '알 즉시 부화', 'belue-berry': n => `루베열매 ${n}개`, 'starf-berry': n => `스타열매 ${n}개`, 'golden-razz-berry': n => `금색라즈열매 ${n}개`, 'berry-sitrus': n => `자뭉열매 ${n}개`, levels: n => `맡긴 애들 레벨 +${n}`, egg: () => '✨<b style="color:#16a34a">이로치 알</b>' };
-          const made = Math.max(0, Math.floor(+((sv.pension || {}).prep || {}).wishes || 0)), ji = own2(385);
+          const made = Math.max(0, Math.floor(+(sv.wish || {}).n || 0), Math.floor(+((sv.pension || {}).prep || {}).wishes || 0)), ji = own2(385);
           const seq = M => { const L = Object.entries(W.gifts).filter(([, g]) => g.w[M] > 0), sum = f => L.reduce((a, [k, g]) => a + (W.rare.includes(k) === f ? g.w[M] : 0), 0), q2 = (100 - sum(true)) / (sum(false) || 1), T = L.map(([k, g]) => [k, g.n[M], W.rare.includes(k) ? g.w[M] : g.w[M] * q2]), tot = T.reduce((a, x) => a + x[2], 0), o = []; for (let p = made + 1; p <= made + 15; p++) { let r = F('wish', p) * tot; const f = T.find(x => (r -= x[2]) < 0) || T[0]; o.push((NMW[f[0]] || (n => `${f[0]} ${n}`))(f[1])); } return o; };
           const rk = ji ? Math.min(5, +ji.rank || 0) : 0, a = seq(rk), b = seq(5);
-          h += `<div style="margin:8px 0 4px;font-weight:700">🌠 지라치 소원 <span style="font-weight:400;font-size:11px;color:#666">키우미집 도우미로 넣으면 ${W.v}시간마다 1번 · 지금까지 ${made}번 빌었어${ji ? '' : ' · 지라치 없음'}</span></div>
+          h += `<div style="margin:8px 0 4px;font-weight:700">🌠 지라치 소원 <span style="font-weight:400;font-size:11px;color:#666">${W1 ? '하루에 1번, 지라치 정보 창에서 빌 수 있어' : `키우미집 도우미로 넣으면 ${W.v}시간마다 1번`} · 지금까지 ${made}번 빌었어${ji ? '' : ' · 지라치 없음'}</span></div>
           <details><summary style="font-size:12px">앞으로 15번 보기</summary><table style="border-collapse:collapse;font-size:12px;width:100%"><tr style="color:#666;font-size:11px"><td></td>${rk < 5 ? `<td>${rk}랭 (지금)</td>` : ''}<td>5랭${rk === 5 ? ' (지금)' : '이면'}</td></tr>${b.map((x, i) => `<tr style="border-top:1px solid #eee9fb"><td style="padding:3px 6px 3px 0;white-space:nowrap"><b>${i + 1}번째</b></td>${rk < 5 ? `<td style="padding:3px 6px 3px 0">${a[i]}</td>` : ''}<td>${x}</td></tr>`).join('')}</table></details>
-          <div style="font-size:11px;color:#666;margin:2px 0 6px">랭크가 바뀌면 같은 번호라도 받는 게 달라져. 소원을 빌면 다음 소원까지 도우미 자리에서 못 빼.</div>`;
+          <div style="font-size:11px;color:#666;margin:2px 0 6px">랭크가 바뀌면 같은 번호라도 받는 게 달라져.${W1 ? ' 랭크를 올린 날엔 올리고 나서 비는 게 좋아.' : ' 소원을 빌면 다음 소원까지 도우미 자리에서 못 빼.'}</div>`;
         }
         const fn = Math.max(0, Math.floor(+sv.fossilN || 0)), fl = []; for (let k = fn; k < fn + 30000 && fl.length < 4; k++) { const v = F('fossil', k); if (v < 1 / 1024) fl.push(row(`<b>${(k - fn + 1).toLocaleString()}번째</b>`, v < 1 / 2048 ? '<b style="color:#16a34a">어디서든</b>' : '그 지방 도감을 다 채웠을 때')); }
         h += `<div style="margin:8px 0 4px;font-weight:700">🦴 화석·선물 교환 이로치 <span style="font-weight:400;font-size:11px;color:#666">지금까지 ${fn.toLocaleString()}마리 (지하에서 나온 화석 포켓몬도 포함)</span></div>${fl.length ? tbl(fl) : '가까운 시일엔 없어'}`;
@@ -2648,14 +2648,48 @@ function setup() {
     };
   })();
 
+  // ===== 🏡 키우미집 도우미 — 게임 설정표를 그대로 읽어서 하루치로 바꿔 보여줌 =====
+  (() => {
+    const q = s => ROOT.querySelector(s), host = ROOT === document ? document.getElementById('stepSim') : ROOT, C = ((A.CONFIG || {}).PENSION) || {}, U = C.SUPPORTS;
+    if (!host || !U || q('#secHP')) return;
+    const own = () => [...(S.mons || []), ...(((S.pension || {}).mons) || []).map(x => x.mon)].filter(Boolean), nmH = id => { try { return A.Game.DEX[id].name; } catch (e) { return '?'; } };
+    const d1 = x => x >= 10 ? Math.round(x).toLocaleString() : String(Math.round(x * 10) / 10), tm = m => m >= 1440 ? `${d1(m / 1440)}일` : m >= 60 ? `${d1(m / 60)}시간` : `${m}분`, pc = x => `+${Math.round(x * 100)}%`;
+    const SZ = { s: 'S', m: 'M', l: 'L', xl: 'XL', big: '특대' }, IT = { 'berry-oran': '오랭열매', 'berry-pecha': '복슝열매', 'berry-sitrus': '자뭉열매' };
+    const K = [
+      ['money', '💰 돈', v => `${d1(v * 24 / 1e4)}만`, '하루에 버는 돈'],
+      ['sweet', '🍬 이상한사탕', v => `${d1(24 / v)}개`, '하루에 가져오는 개수'],
+      ['candy', '🍭 경험사탕', (v, r) => `${SZ[(U.candy.size || [])[r]] || ''} ${d1(1440 / v)}개`, '하루에 가져오는 개수'],
+      ['geode', '💎 원석', v => `${d1(24 / v)}개`, '하루에 가져오는 개수'],
+      ['find', '🫐 아무 열매', v => `${d1(1440 / v)}개`, '하루에 가져오는 알 열매 개수'],
+      ['xp', '📈 맡긴 애들 경험치', pc, '늘어나는 양'],
+      ['typexp', '📈 타입별 경험치', pc, '정해진 타입만 늘어나'],
+      ['juice', '🥤 열매 효과', pc, '열매를 먹일 때 늘어나는 양'],
+      ['eggs', '✨ 이로치 메타몽', v => `×${v}`, '이로치 알 확률. 색이 다른 메타몽만 돼'],
+      ['hatch', '🥚 부화 시간', (v, r) => `${tm(v)}${U.hatch.two ? `<br>쌍둥이 ${U.hatch.two[r]}%` : ''}`, '부화 시간이랑 쌍둥이 확률'],
+      ['level', '🐣 아기 레벨', v => `Lv.${v}`, '알에서 나올 때 레벨'],
+    ].filter(k => U[k[0]] && Array.isArray(U[k[0]].v));
+    const w = document.createElement('div'); w.id = 'secHP';
+    const mine = ids => { const L = own().filter(m => ids.includes(m.id)).sort((a, b) => (b.rank || 0) - (a.rank || 0) || b.level - a.level)[0]; return L; };
+    const th = '<tr style="color:#666;font-size:11px"><th style="text-align:left">도우미</th>' + [0, 1, 2, 3, 4, 5].map(r => `<th>${r}랭</th>`).join('') + '</tr>';
+    const draw = () => {
+      const row = (t, sub, v, f, m, r0) => `<tr style="border-top:1px solid #eee"><td style="padding:4px 6px 4px 0;text-align:left"><b>${t}</b><div style="font-size:11px;color:#666">${sub}</div></td>${[0, 1, 2, 3, 4, 5].map(r => `<td style="padding:4px 3px;text-align:center;${m && r === r0 ? 'background:#e9fbe9;font-weight:700' : ''}">${f(v[r], r)}</td>`).join('')}</tr>`;
+      const cell = k => { const u = U[k[0]], m = k[0] === 'eggs' ? own().filter(x => u.mons.includes(x.id) && x.shiny).sort((a, b) => (b.rank || 0) - (a.rank || 0))[0] : mine(u.mons), r0 = m ? Math.min(5, m.rank || 0) : 0; return row(k[1], `${k[3]} · ${m ? `<b style="color:#15803d">${nmH(m.id)}${m.shiny ? '★' : ''} ${r0}랭</b>` : '없음'}`, u.v, k[2], m, r0); };
+      let se = '';
+      if (U.seek && U.seek.of) { const by = {}; for (const [id, b] of Object.entries(U.seek.of)) (by[b] = by[b] || []).push(+id); se = Object.entries(by).map(([b, ids]) => { const v = U.seek.v[b]; if (!v) return ''; const m = mine(ids), r0 = m ? Math.min(5, m.rank || 0) : 0; let n = ''; try { n = A.UI.itemName(b); } catch (e) {} return row(IT[b] || n || b, ids.map(nmH).join(', ') + (m ? ` · <b style="color:#15803d">${nmH(m.id)}${m.shiny ? '★' : ''} ${r0}랭</b>` : ' · 없음'), v, x => `${d1(1440 / x)}개`, m, r0); }).join(''); }
+      q('#hpout').innerHTML = `<table style="border-collapse:collapse;width:100%;font-size:12px">${th}${K.map(cell).join('')}</table>${se ? `<details style="margin-top:8px"><summary style="font-size:13px;font-weight:700">🫐 열매별로 찾아오는 애들 (하루 개수)</summary><table style="border-collapse:collapse;width:100%;font-size:12px">${th}${se}</table></details>` : ''}`;
+    };
+    w.innerHTML = `<b>🏡 키우미집 도우미</b> <span style="font-size:11px;color:#666">초록 칸이 네가 가진 애 중 제일 높은 랭크야</span><div id="hpout" style="margin-top:6px;overflow-x:auto"></div><div style="font-size:11px;color:#666;margin-top:4px">게임에 들어 있는 표를 하루치로 바꾼 거야. 메가진화한 애는 도우미로 못 써.${C.SUPPORTS.eggs && C.SUPPORTS.eggs.hold ? ` 알에 영향 주는 도우미는 넣고 ${C.SUPPORTS.eggs.hold}시간 동안 못 빼.` : ''}</div>`;
+    host.appendChild(w); try { draw(); } catch (e) { q('#hpout').textContent = '❌ ' + String(e).slice(0, 80); }
+  })();
+
   // ===== 탭 UI =====
   (() => {
     const host = ROOT === document ? document.getElementById('stepSim') : ROOT;
     if (!host || host.querySelector('.pctabs')) return;
-    const secs = [['secDY', '📅 오늘'], ['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secSL', '🎰 슬롯'], ['secTW', '🗼 타워'], ['secCY', '🏇 쩔러'], ['secSQ', '🎲 순번'], ['secMK', '🔁 교환'], ['secPR', '🍡 포록'], ['secCR', '📜 포획']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
+    const secs = [['secDY', '📅 오늘'], ['secEL', '⚔ 엘리트·리그'], ['secUG', '⛏ 지하'], ['secCD', '🍬 사탕공장'], ['secBL', '🎯 포록보스'], ['secSL', '🎰 슬롯'], ['secTW', '🗼 타워'], ['secCY', '🏇 쩔러'], ['secHP', '🏡 도우미'], ['secSQ', '🎲 순번'], ['secMK', '🔁 교환'], ['secPR', '🍡 포록'], ['secCR', '📜 포획']].filter(([id]) => id === 'secEL' || host.querySelector('#' + id));
     const keep = new Set(ROOT === document ? [] : [...host.children].slice(0, 3));
     const el = document.createElement('div'); el.id = 'secEL';
-    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV|DY|SQ|MK|PR|CR|CY)$/.test(c.id)).forEach(c => el.appendChild(c));
+    [...host.children].filter(c => !keep.has(c) && !/^sec(UG|CD|BL|GD|RT|SL|TW|LV|DY|SQ|MK|PR|CR|CY|HP)$/.test(c.id)).forEach(c => el.appendChild(c));
     // 지금 계산에 쓰는 게임 버전 표시
     { let v = ''; try { v = (/v\d+\.\d+\.\d+/.exec((A.CHANGELOG && A.CHANGELOG[0] && A.CHANGELOG[0].title) || '') || [])[0] || ''; } catch (e) {}
       if (v) { const n = document.createElement('div'); n.id = 'pcver'; n.style.cssText = 'font-size:12px;color:#4b5563;margin-bottom:4px'; n.textContent = `🎮 게임 ${v} 수치로 계산 중 · 게임이 업데이트되면 시뮬을 새로 켜 줘`; el.prepend(n); } }
@@ -2666,6 +2700,7 @@ function setup() {
       secBL: ['#e03131', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'], 
       secSL: ['#c99700', '<path d="M3 5h15v14H3zM8 5v14M13 5v14M18 12h3V7"/>'],
       secCY: ['#d6336c', '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>'],
+      secHP: ['#2b8a3e', '<path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/>'],
       secTW: ['#7048e8', '<path d="M7 21V9l5-5 5 5v12M7 13h10M10 21v-4h4v4"/>'], 
       secSQ: ['#9c36b5', '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01"/>'], secMK: ['#1c7ed6', '<path d="M4 8h15l-3.5-3.5M20 16H5l3.5 3.5"/>'],
       secPR: ['#e8590c', '<circle cx="12" cy="6" r="3"/><circle cx="12" cy="13" r="3"/><path d="M12 16v5"/>'], secCR: ['#495057', '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>'],
@@ -2673,7 +2708,7 @@ function setup() {
     const bar = document.createElement('div'); bar.className = 'pctabs';
     if (window.__pc100 === undefined) window.__pc100 = true;  // 기본: 항상 Lv100으로 계산
     bar.innerHTML = secs.map(([id, t]) => `<button data-s="${id}" style="--tc:${TI[id][0]}"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${TI[id][1]}</svg></span>${t.replace(/^\S+ /, '')}</button>`).join('') + `<div class="pctools"><button id="pcstop" title="계산 중지">⏹ 중지</button><button id="pcreset" title="입력한 팀·결과·뺀 포켓몬·기술 잠금을 전부 비우기">🧹 초기화</button><button id="pc100" title="사탕공장·포켓블록 보스·지하탐사 계산(시뮬·추천·뭘 더 키우면)에서 Lv100 미만 포켓몬을 Lv100으로 치고 계산. 엘리트·리그는 아래 \'레벨100\' 체크로 따로 정해">📈 Lv100 가정: 켬 (사탕공장·블록보스·지하)</button></div>`;
-    const first = host.querySelector('#secUG,#secCD,#secBL,#secSL,#secTW,#secCY,#secDY,#secSQ,#secMK,#secPR,#secCR');
+    const first = host.querySelector('#secUG,#secCD,#secBL,#secSL,#secTW,#secCY,#secHP,#secDY,#secSQ,#secMK,#secPR,#secCR');
     host.insertBefore(bar, first); host.insertBefore(el, first);
     const style = document.createElement('style');
     style.textContent = String.raw`
