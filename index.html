@@ -706,7 +706,7 @@ function setup() {
     let exMem = null; try { exMem = JSON.parse(localStorage.getItem(EXKEY) || '[]'); } catch (e) {} if (!Array.isArray(exMem)) exMem = [];
     const exList = () => exMem.slice();
     const exSave = a => { exMem = [...new Set(a)]; try { if (window.__pcSetOwn) window.__pcSetOwn(EXKEY, JSON.stringify(exMem)); } catch (e) {} };
-    const exMap = () => Object.fromEntries(exList().map(u => [u, 1]));
+    const exMap = () => Object.fromEntries([...exList(), ...(window.__ugSkip || [])].map(u => [u, 1]));
     // 같은 주사위 묶음(시드)으로 모든 조합을 비교 — 운 차이가 빠지고 팀 실력 차이만 남음 (게임 simulate의 4번째 인자 = 주사위 키)
     const UGSEED = i => 'pcsim|ug|' + i;
     const strong = m => { const o = clone(m), d = G.DEX[o.id] || {}; return (o.rank || 0) * 1000 + Object.values(d.stats || {}).reduce((x, y) => x + y, 0) + o.level; };
