@@ -2811,7 +2811,7 @@
         <select id="rks"><option value="t">총점 순</option><option value="0">지하 순</option><option value="1">보스 순</option><option value="2">타워 순</option></select>
         <input id="rkq" placeholder="이름 찾기" style="flex:1 1 110px;min-width:0"></div>
       <div id="rkgod" style="border:1px solid #f0d78c;background:#fffaf0;border-radius:12px;padding:9px 11px;font-size:12px;line-height:1.6;margin-bottom:6px"><div style="display:flex;justify-content:space-between;font-size:14px"><b>👑 아르세우스 (18종 완성)</b><b style="color:#b7791f">100점 (순위 밖)</b></div>18종을 같은 색으로 다 모으고 <b>전부 5랭 100레벨</b>일 때야. 싸우는 중에 제일 유리한 타입으로 바뀌고 능력치도 +20%라, 세 항목 모두 1등을 넘어.<br>보스전 팀 피해 <b>+27.9%</b> (1등 화이트큐레무 +17.9%) · 타워 <b>117층</b> (1등 원시그란돈 88층) · 지하 혼자 <b>243층</b> (다른 강한 24종은 최고 150층)<br><span style="color:#666">팀에 한 마리만 변신할 수 있어서 지하는 혼자 보낸 값으로 비교했어. 아래 표의 아르세우스는 그 타입 한 마리만 있을 때 점수야.</span></div>
-      <div id="rkout"></div>
+      <div id="rkout" class="nospr"></div>
       <div style="font-size:11px;color:#666;margin-top:8px;line-height:1.6">게임 ${RKD.v} 전투 엔진으로 미리 돌린 결과야. 전부 <b>5랭 100레벨, 포록 없음</b>으로 똑같이 맞췄어. 이로치 도감 보너스는 안 넣었어.<br>
         <b>지하</b>: 같은 애 3마리로 1층부터, 12개 테마 평균 층 · <b>보스</b>: 센 동료 5마리에 얘를 더했을 때, 엘리트 V ${RKD.nb}종의 체력을 팀이 얼마나 더 깎는지 (수면·빙결·마비·화상·독으로 도운 몫도 들어감) · <b>타워</b>: 같은 애 6마리로 10주치 평균 층<br>
         항목마다 1등이 100점, 꼴등이 0점이야. 순위는 여러 곳에 두루 쓰기 좋은 순서라서, 특정 테마나 보스 하나에는 순위가 낮은 애가 더 좋을 수 있어. 점수 차이가 2~3점 안쪽이면 비슷하다고 보면 돼.</div>`;
