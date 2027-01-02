@@ -88,7 +88,7 @@ $('#reload').onclick = () => location.reload();
 $('#paste').onclick = async () => { try { $('#save').value = await navigator.clipboard.readText(); $('#pcstatus').textContent = '붙여넣었어. [불러오기]를 눌러줘.'; } catch (e) { $('#pcstatus').textContent = '자동 붙여넣기가 막혔어. 칸을 길게 눌러 직접 붙여넣어줘.'; } };
 
 // ===== 📱 PC 연결: PC 봇이 잠가서 올려 둔 세이브를 받아서 품 (읽기만 함) =====
-let LINKF = '';
+let LINKF = '', LINKX = {};
 const LK = 'pcsim-link';
 const unB = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const parseLink = t => { try { const m = /(?:#link=)?([A-Za-z0-9_-]{40,})\s*$/.exec(String(t).trim()); if (!m) return null; const [u, k] = atob(m[1].replace(/-/g, '+').replace(/_/g, '/')).split('|'); if (!/^https:\/\/[a-z0-9-]+\.(firebaseio\.com|[a-z0-9-]+\.firebasedatabase\.app)$/.test(u) || unB(k).length !== 32) return null; return { u, k }; } catch (e) { return null; } };
@@ -103,7 +103,7 @@ const pullLink = async () => {
     const all = unB(j.d), key = await crypto.subtle.importKey('raw', unB(c.k), 'AES-GCM', false, ['decrypt']);
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, key, all.slice(12));
     const o = JSON.parse(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
-    $('#save').value = o.s; LINKF = o.f || '';
+    $('#save').value = o.s; LINKF = o.f || ''; for (const k of ['pcsim-ugbest', 'pcsim-uglog']) if (o.x && typeof o.x[k] === 'string') LINKX[k] = o.x[k];
     const mi = Math.round((Date.now() - o.t) / 6e4), d = new Date(o.t);
     m.textContent = `✅ PC 세이브 ${d.getMonth() + 1}/${d.getDate()} ${d.toTimeString().slice(0, 5)} (${mi < 60 ? mi + '분' : mi < 1440 ? Math.floor(mi / 60) + '시간' : Math.floor(mi / 1440) + '일'} 전)`;
     $('#load').click();
@@ -145,7 +145,8 @@ $('#load').onclick = async () => {
       {const rc = /function ([\w$]+)\(\)\{const ([\w$]+)=([\w$]+)\(\);return ([\w$]+)\?\.day===\2\?\4:([\w$]+)\(\)\?/; src = src.replace(rc, 'function $1(){const $2=$3();if(window.__CT)return{day:$2,type:window.__CT};return $4?.day===$2?$4:$5()?');}
 
     // 게임에게 줄 가짜 저장소: 세이브만 돌려주고, 쓰기는 버림
-    const fake = () => { const mem = {}; return {
+    window.__pcSetOwn = (k, v) => { if (/^pcsim-/.test(k)) localStorage.setItem(k, v); };
+    const fake = () => { const mem = { ...LINKX }; return {
       getItem: k => k === SAVE_KEY ? raw : k === 'pokecatch-cloud-friends' && LINKF ? LINKF : (/mega.?raid/i.test(k) ? String(BOSS_NOW) : (k in mem ? mem[k] : null)),
       setItem: (k, v) => { if (k !== SAVE_KEY) mem[k] = String(v); }, removeItem: k => { delete mem[k]; }, clear: () => {},
       key: i => Object.keys(mem)[i] ?? null, get length() { return Object.keys(mem).length; } }; };
@@ -693,6 +694,42 @@ function setup() {
     if (!U || !U.simulate) return;
     const THEMES = C.THEMES || [];
     const TK = { flooded: '침수', volcanic: '화산', crystal: '수정', dark: '어둠', ancient: '고대', galleries: '갱도', lush: '수풀', industrial: '공업', frozen: '빙결', ossuary: '유골', hideout: '아지트', meteor: '운석' };
+    window.__ugRecs = () => { try { return JSON.parse(localStorage.getItem('pcsim-ugbest') || '{}') || {}; } catch (e) { return {}; } };
+    window.__ugLogRecs = sv => {
+      const R = window.__ugRecs(); let ch = false;
+      for (const [key, v] of Object.entries(((sv && sv.under) || {}).log || {})) for (const t of (v && v.t) || []) {
+        if (!(t[0] > ((R[key] || {}).floors || 0)) || !(t[3] || []).length) continue;
+        R[key] = { floors: t[0], uids: t[3].map(x => x[0]), names: t[3].map(x => { const o = (sv.mons || []).find(m => m.uid === x[0]); return nm(x[1]) + (x[2] ? '★' : '') + ' R' + (o ? o.rank || 0 : 5); }), from: t[1] || 1, at: t[2] || Date.now(), lent: {} }; ch = true;
+      }
+      if (ch && window.__pcSetOwn) { window.__pcSetOwn('pcsim-ugbest', JSON.stringify(R)); if (window.__ugDrawRecs) window.__ugDrawRecs(); }
+    };
+    window.__ugNote = slots => {
+      const R = window.__ugRecs(); let ch = false;
+      for (const x of slots || []) {
+        const r = x && x.res; if (!r || !r.floors) continue;
+        const key = (x.theme && (x.theme.key || x.theme)) || x.key; if (!key) continue;
+        const uids = (x.team || (x.mons || []).map(m => m && m.uid)).filter(Boolean); if (!uids.length) continue;
+        const names = (x.mons || []).map(m => m && m.id ? nm(m.id) + (m.shiny ? '★' : '') + ' R' + (m.rank || 0) : '?');
+        // 빌린 포켓몬은 내 박스에 없으니 능력치를 기록에 같이 남겨 둠
+        const lent = {}; for (const m of x.mons || []) if (m && m.uid && (m.lent || /^f:/.test(m.uid))) lent[m.uid] = { id: m.id, level: m.level, rank: m.rank || 0, shiny: !!m.shiny, sb: m.sb, taste: m.taste, name: (m.lent && m.lent.name) || '' };
+        if (!R[key] || r.floors > R[key].floors) { R[key] = { floors: r.floors, uids, names, from: x.from || 1, at: x.start || Date.now(), lent }; ch = true; }
+        else if (r.floors === R[key].floors && !R[key].lent && Object.keys(lent).length && uids.every(u => R[key].uids.includes(u))) { R[key].lent = lent; ch = true; }
+      }
+      if (ch && window.__pcSetOwn) { window.__pcSetOwn('pcsim-ugbest', JSON.stringify(R)); if (window.__ugDrawRecs) window.__ugDrawRecs(); }
+    };
+    // 기록 속 포켓몬 찾기: 내 박스 → 지금 친구가 빌려주는 목록 → 기록에 남긴 능력치 → 이름·랭크로 추정
+    const recMon = (r, i) => {
+      const u = r.uids[i], me = own.find(x => x.uid === u); if (me) return { m: me };
+      if (!FRIENDS.length) { try { loadFriends(); } catch (e) {} }
+      const f = FRIENDS.find(x => x.frKey === u || x.uid === u); if (f) return { m: f };
+      if (!/^(f:|pcguest-)/.test(String(u))) return { m: null };
+      let d = r.lent && r.lent[u], est = false;
+      if (!d) { const t = /^(.*?)(★?) R(\d)$/.exec(r.names[i] || ''); const id = t && +Object.keys(G.DEX).find(k => nm(+k) === t[1]); if (!id) return { m: null }; d = { id, level: 100, rank: +t[3], shiny: !!t[2], sb: 10 }; est = true; }
+      const g = { uid: 'pcguest-r:' + u, id: d.id, level: d.level || 100, xp: 0, shiny: !!d.shiny, rank: d.rank || 0, reg: 'kanto', caughtAt: 1, frName: d.name || '친구' };
+      if (d.sb != null) g.sb = d.sb; if (d.taste) g.taste = d.taste;
+      if (est) { const s = G.statsOf(g); g.taste = JSON.parse(JSON.stringify(TASTE[s.atk >= s.spa ? 'phys' : 'spec'])); }
+      BASE.set(g.uid, JSON.stringify(g)); byLabel.set(label(g), g); return { m: g, est };
+    };
     const TY = { normal: '노말', fire: '불꽃', water: '물', grass: '풀', electric: '전기', ice: '얼음', fighting: '격투', poison: '독', ground: '땅', flying: '비행', psychic: '에스퍼', bug: '벌레', rock: '바위', ghost: '고스트', dragon: '드래곤', dark: '악', steel: '강철', fairy: '페어리' };
     const q = s => ROOT.querySelector(s), qa = s => [...ROOT.querySelectorAll(s)];
     let starts = [1]; try { starts = U.starts() || [1]; } catch (e) {}
@@ -807,6 +844,11 @@ function setup() {
       let team = fixed.slice(0, 3);
       for (const x of scored) { if (team.length >= 3) break; if (pool.includes(x.m) && !team.includes(x.m) && ok([...team, x.m])) team.push(x.m); }
       let cur = await ev(team, 3);
+      { // 🏆 기록 팀이 있으면 그것도 돌려보고 더 나으면 거기서 출발
+        const rec = window.__ugRecs()[key];
+        const rm = rec && !fixed.length ? rec.uids.map(u => own.find(x => x.uid === u)).filter(m => m && !skip[m.uid]) : [];
+        if (rm.length === 3 && ok(rm)) { rm.forEach(m => { if (!pool.includes(m)) pool.push(m); }); const rr = await ev(rm, 3); if (rr.avg > cur.avg) { team = rm; cur = rr; } }
+      }
       for (let pass = 0; pass < 2; pass++) {
         let imp = false;
         for (let i = 0; i < team.length; i++) {
@@ -902,6 +944,64 @@ function setup() {
         const c = q('#ug4plclr'); if (c) c.onclick = () => { window.__ugPlanned = []; drawPlanned(); };
       };
       drawPlanned();
+      // ===== 🔮 탐사 중인 칸 결과 미리 보기 (보낼 때 결과가 이미 정해져 세이브에 들어 있음) =====
+      {
+        const box2 = document.createElement('div');
+        box2.style.cssText = 'margin:8px 0;padding:6px 8px;border:1px solid #c7d2fe;border-radius:8px;background:#eef2ff;font-size:13px';
+        box2.innerHTML = `<b>🔮 탐사 중인 칸 결과</b> <button id="ugpvbtn" style="font-size:11px">새로 읽기</button><div id="ugpv" style="margin-top:4px"></div><div style="font-size:11px;color:#666">게임은 탐사를 보낼 때 몇 층까지 가는지·뭘 줍는지 미리 정해서 세이브에 넣어 둬. 그걸 읽어서 보여주는 거라 실제 결과랑 같아 (게임에서 저장된 뒤 기준)</div>`;
+        const anc = q('#ug4slots').parentElement;
+        anc.parentElement.insertBefore(box2, anc);
+        const GN = ['일반', '고급', '레어', '전설', '슈프림'];
+        const nmU = u => { const o = typeof u === 'object' && u ? u : (S.mons.find(x => x.uid === u) || own.find(x => x.uid === u) || {}); return o.id ? nm(o.id) + (o.shiny ? '★' : '') : '?'; };
+        const drawPv = () => {
+          let sv = S; try { const raw = localStorage.getItem('gachamon-save-v1'); if (raw) { let j = JSON.parse(raw); if (j && !j.mons && A.SaveWire && A.SaveWire.unpack) j = A.SaveWire.unpack(j); if (j && j.under) sv = j; } } catch (e) {}
+          const sl = ((sv.under || {}).slots || []).map((x, k) => x && { ...x, bay: x.bay ?? k }).filter(Boolean);
+          const now = Date.now();
+          try { window.__ugNote(sl); } catch (e) {}
+          try { window.__ugLogRecs(sv); } catch (e) {}
+          if (!sl.length) { q('#ugpv').innerHTML = '<span style="color:#666">지금 탐사 중인 칸이 없어</span>'; return; }
+          const KO = { 'rare-candy': '이상한사탕', 'exp-candy-big': '큰경험치사탕', 'exp-candy-xl': '경험치사탕XL', 'exp-candy-m': '경험치사탕M', 'exp-candy-s': '경험치사탕S', shards: '조각', fossil: '화석', plate: '플레이트' };
+          q('#ugpv').innerHTML = sl.sort((a, b) => a.bay - b.bay).map(x => {
+            const key = (x.theme && (x.theme.key || x.theme)) || x.key || '';
+            const team = (x.mons || x.team || []).map(nmU).join(' · ');
+            const r = x.res;
+            if (!r) return `<div style="margin:4px 0"><b>${x.bay + 1}번 ${TK[key] || key}</b> · ${team}<br><span style="color:#b45309">결과 정보가 세이브에 없어</span></div>`;
+            let cur = null; try { cur = U.progress(x, now); } catch (e) {}
+            const from = x.from || x.startFloor || 1;
+            const geo = [0, 0, 0, 0, 0], items = {}; let money = 0;
+            for (const fl of r.loot || []) for (const it of fl || []) {
+              if (it.k === 'money') money += it.n || 0;
+              else if (it.k === 'geode') { const t2 = +(it.t ?? it.tier ?? it.g ?? 0); geo[t2] = (geo[t2] || 0) + (it.n || 1); }
+              else { const id = it.id || it.k; items[id] = (items[id] || 0) + (it.n || 1); }
+            }
+            const done = x.end && x.end <= now;
+            const it2 = Object.entries(items).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${KO[k] || k} ${n}`).join(', ');
+            return `<div style="margin:6px 0;border-top:1px solid #dbe1fb;padding-top:4px"><b>${x.bay + 1}번 ${TK[key] || key}</b> <span style="color:#666">${from}층 시작 · ${team}</span><br>
+              🏁 최종 <b style="font-size:15px">${r.floors}층</b>${done ? ' <span style="color:#16a34a">(끝남)</span>' : x.end ? ` · ${hhmm(x.end)} 끝` : ''}${cur && !done && cur.floor != null ? ` · 지금 ${cur.floor}층` : ''}<br>
+              💰 ${Math.round(money).toLocaleString('ko-KR')}원 · 원석 ${geo.map((n, i) => n ? `${GN[i]} ${n}` : '').filter(Boolean).join(' / ') || '없음'}${it2 ? `<br>🎒 ${it2}` : ''}</div>`;
+          }).join('');
+        };
+        q('#ugpvbtn').onclick = drawPv;
+        try { drawPv(); } catch (e) { q('#ugpv').textContent = '❌ ' + String(e).slice(0, 80); }
+      }
+      // ===== 🏆 테마별 최고 기록 팀 (실제로 보낸 탐사 결과에서 자동으로 모음) =====
+      {
+        const box3 = document.createElement('div');
+        box3.style.cssText = 'margin:8px 0;padding:6px 8px;border:1px solid #fde68a;border-radius:8px;background:#fffbeb;font-size:13px';
+        box3.innerHTML = `<b>🏆 테마별 최고 기록 팀</b> <span style="font-size:11px;color:#666">실제로 보낸 탐사(결과가 정해진 것)에서 자동으로 모아. 자동 추천·4칸 짜기는 이 팀을 출발점으로 넣어서 비교해</span><div id="ugrecs" style="margin-top:4px"></div>`;
+        const anc2 = q('#ugpv').parentElement; anc2.parentElement.insertBefore(box3, anc2.nextSibling);
+        window.__ugDrawRecs = () => {
+          const R = window.__ugRecs(); const ks = Object.keys(R).sort((a, b) => R[b].floors - R[a].floors);
+          q('#ugrecs').innerHTML = ks.length ? ks.map(k => { const r = R[k]; const d = new Date(r.at || 0); return `<div style="margin:3px 0"><b>${TK[k] || k} ${r.floors}층</b> <span style="color:#666;font-size:12px">(${r.from || 1}층 시작 · ${d.getMonth() + 1}/${d.getDate()})</span> ${r.names.join(' · ')} <button class="ugrecuse" data-k="${k}" style="font-size:11px">팀 넣기</button></div>`; }).join('') : '<span style="color:#666">아직 모은 기록이 없어. 탐사를 보내고 시뮬을 열어두면(또는 위 \'새로 읽기\') 자동으로 저장돼</span>';
+          ROOT.querySelectorAll('.ugrecuse').forEach(b => b.onclick = () => {
+            const r = window.__ugRecs()[b.dataset.k]; if (!r) return;
+            const ins = qa('.ugm'), miss = [], est = []; r.uids.forEach((u, i) => { if (!ins[i]) return; const z = recMon(r, i); ins[i].value = z.m ? label(z.m) : ''; if (!z.m) miss.push(r.names[i]); else { if (byLabel.get(label(z.m)) !== z.m) byLabel.set(label(z.m), z.m); if (z.est) est.push(r.names[i]); } });
+            const mg = q('#ugmsg'); if (mg) mg.textContent = miss.length ? `⚠️ ${miss.join(', ')}: 지금 박스에 없어서 못 넣었어` : est.length ? `✅ 팀을 넣었어 (${est.join(', ')}: 빌린 포켓몬이라 포록·도감 보너스는 추정)` : '✅ 팀을 넣었어 — 시뮬 돌리기를 눌러 줘';
+            const th = q('#ugth'); if (th) { const o = [...th.options].find(o2 => o2.value === b.dataset.k); if (o) th.value = o.value; }
+          });
+        };
+        window.__ugDrawRecs();
+      }
       const lootSum = r => {
         let money = 0; const geo = [0, 0, 0, 0, 0];
         for (const fl of (r && r.loot) || []) for (const x of fl) { if (x.k === 'money') money += x.n || 0; else if (x.k === 'geode') { const t = +(x.t ?? x.tier ?? x.g ?? 0); geo[t] = (geo[t] || 0) + (x.n || 1); } }
