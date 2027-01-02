@@ -1145,7 +1145,8 @@ function setup() {
           const caches = {}, pools = {};
           // 실제로 보낼 시작층으로 계산 (보통 100층 시작 · 그 팀이 200층도 못 가면 1층)
           const stK = {}; const ST = key => stK[key] || (supG && starts.includes(150) ? 150 : 100);
-          const frAdd = t => supG ? 0 : t.reduce((a, m) => Math.max(a, m.frB || 0), 0) * 100;  // 친구 보너스 1%는 약 1층 값어치로 침 (1층 더 가면 보상이 0.45%쯤 늘지만, 원석에는 보너스가 안 붙어서 절반으로)
+          // 지존 원석 먼저일 때도 층 차이가 작으면(팀당 3~5층, 하루 지존 0.1개쯤) 친구 낀 팀을 고름: 돈·조각·아이템 보너스와 친구 포인트를 받으니까
+          const frAdd = t => supG ? (t.some(m => m.frKey) ? 3 + 15 * t.reduce((a, m) => Math.max(a, m.frB || 0), 0) : 0) : t.reduce((a, m) => Math.max(a, m.frB || 0), 0) * 100;  // 친구 보너스 1%는 약 1층 값어치로 침 (1층 더 가면 보상이 0.45%쯤 늘지만, 원석에는 보너스가 안 붙어서 절반으로)
           const evK = async (key, t) => { const c = caches[key]; const k = t.map(m => m.uid).sort().join(','); if (c.has(k)) return c.get(k); const r = await runMany(t, key, ST(key), 3); const v = { t: t.slice(), avg: r.avg + frAdd(t) }; c.set(k, v); evals++; return v; };
           // 3번만 돌리면 운 좋은 팀이 뽑히기 쉬워서, 이긴 것 같을 때는 새 주사위로 더 돌려 다시 겨룸
           const deepK = async (key, v) => { if (v.deep == null) { const r = await runMany(v.t, key, ST(key), 9, 100); v.deep = (v.avg * 3 + (r.avg + frAdd(v.t)) * 9) / 12; } return v.deep; };
@@ -1315,7 +1316,7 @@ function setup() {
           <br><span style="font-size:12px;color:#444">🎲 새로 ${p.chk.n}번 돌려 보니 평균 ${Math.round(p.chk.avg)}층 · 보통 ${p.chk.lo}~${p.chk.hi}층${p.chk.goal ? ` · <b style="color:${p.chk.p >= 0.5 ? '#15803d' : '#dc2626'}">${p.chk.goal}층까지 갈 확률 ${Math.round(p.chk.p * 100)}%</b>` : ''} <span style="color:#888">(${p.chk.st}층 시작)</span> · 💎 지존 원석 기대 <b>${p.sup == null ? '-' : p.sup.toFixed(2)}개</b></span>${p.chk.goal && p.chk.p < 0.5 ? `<br><b style="color:#dc2626;font-size:12px">⏸ ${p.chk.goal}층을 못 넘을 때가 더 많아 — 보내지 말고 아껴 둬</b>` : ''}
           <table style="width:100%;font-size:11px;border-collapse:collapse;margin-top:3px"><tr style="color:#666"><td>시작</td><td>도달</td><td>원석 (평균 개수)</td><td>돈</td></tr>${p.reach ? `<tr><td colspan="4" style="color:#888">평균표 기준 (내 팀 도달 ${Math.round(p.reach)}층 ≈ ${bucket(p.reach)}층 줄)</td></tr>` : ''}
           ${p.per.map(x => `<tr style="${x === p.bestG ? 'background:#e9fbe9;font-weight:700' : ''}"><td>${x.start}층</td><td>${Math.round(x.floors)}</td><td>${geoTxt(x.geo)}</td><td>${Math.round(x.money / 1e4)}만${x === p.bestM ? ' 💰' : ''}</td></tr>`).join('')}</table></div>`).join('')
-          + `<div style="font-size:11px;color:#666;margin-top:4px">📏 평균표 규칙: 도달 200층 미만이면 1층 시작, 200층 이상이면 100층 시작 (전체 보상으로는 150층 시작이 손해). 💎 '지존 원석 먼저'로 짜면 150층 시작 — 시작층 보상 ×1.3이 원석 개수에도 붙어서 지존·전설은 이쪽이 더 많이 나오고, 대신 낮은 등급 원석과 돈이 줄어 · 초록 줄 = 원석 가치(아래 등급 3개 = 위 등급 1개로 환산)가 제일 큰 시작층 · 💰 = 돈이 제일 많은 시작층 · 시작층마다 고른 횟수만큼 돌린 평균이야 (5번이면 슈프림 원석 하나에 순위가 바뀔 수 있어서 20번 추천) · 시작층은 그 층 기록이 있어야 고를 수 있어</div>`;
+          + `<div style="font-size:11px;color:#666;margin-top:4px">📏 평균표 규칙: 도달 200층 미만이면 1층 시작, 200층 이상이면 100층 시작 (전체 보상으로는 150층 시작이 손해). 💎 '지존 원석 먼저'로 짜면 150층 시작 — 시작층 보상 ×1.3이 원석 개수에도 붙어서 지존·전설은 이쪽이 더 많이 나오고, 대신 낮은 등급 원석과 돈이 줄어. 층이 거의 같으면(3~5층 차이) 친구 낀 팀을 골라 · 초록 줄 = 원석 가치(아래 등급 3개 = 위 등급 1개로 환산)가 제일 큰 시작층 · 💰 = 돈이 제일 많은 시작층 · 시작층마다 고른 횟수만큼 돌린 평균이야 (5번이면 슈프림 원석 하나에 순위가 바뀔 수 있어서 20번 추천) · 시작층은 그 층 기록이 있어야 고를 수 있어</div>`;
         qa('.ug4ask').forEach(b => b.onclick = async () => {
           if (busy4 || busy) return; busy4 = true; window.__pcStop = false; b.disabled = true;
           const p = plans[+b.dataset.i], box5 = qa('.ug4asko')[+b.dataset.i], nmR = m => { const o = clone(m); return nm(o.id) + (o.shiny ? '★' : ''); };
