@@ -1238,7 +1238,7 @@
             const r = await askBest(p, t => { box5.textContent = t; }), L = r.list.filter(x => x.avg >= r.base + 3), pc = x => r.goal ? ` · ${r.goal}층 확률 ${Math.round(x * 100)}%` : '';
             box5.innerHTML = `<div style="font-size:12px;background:#fdf4ff;border-radius:6px;padding:4px 6px;margin:3px 0"><b>🙏 친구한테 부탁하면 좋은 포켓몬</b> <span style="color:#666">(지금 팀 ${Math.round(r.base)}층${pc(r.bp)})</span>`
               + (L.length ? L.map((x, k) => `<div>${k + 1}. <b>${nm(x.m.id)}</b> → ${Math.round(x.avg)}층 <b style="color:#15803d">+${Math.round(x.avg - r.base)}</b>${pc(x.p)} <span style="color:#666">(${nmR(p.team[x.s])} 대신)</span></div>`).join('') : '<div>빌려서 확실히 나아지는 포켓몬이 없어. 지금 팀이 제일 좋아</div>')
-              + `<div style="color:#888;font-size:11px">Lv100 · R5 · 이로치(도감 보너스 10%) · 포록 없음으로 가정했어. 랭크가 낮으면 훨씬 덜 가 · 빌리기는 팀당 1마리, 전설 불가</div></div>`;
+              + `<div style="color:#888;font-size:11px">Lv100 · R5 · 이로치 · 포록 없음으로 가정했어. 지하에선 빌린 이로치도 내 도감 보너스를 받아서 그대로 계산했어. 랭크가 낮으면 훨씬 덜 가 · 빌리기는 팀당 1마리, 전설 불가</div></div>`;
           } catch (e) { box5.textContent = '❌ ' + String(e).slice(0, 80); }
           busy4 = false; b.disabled = false;
         });
