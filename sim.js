@@ -1035,7 +1035,7 @@
           // 게임 규칙: 친구 한 명한테서 하루 3마리까지, 그 지방 리그를 깨야 빌릴 수 있음
           const pidOf = k => String(k).split(':').slice(0, 2).join(':'); for (const k of Object.keys(sentF)) if (k.startsWith('f:')) perF[pidOf(k)] = (perF[pidOf(k)] || 0) + 1;
           const regOk = id => { try { const F2 = A.FORMS, b = F2 && F2.isMega && F2.isMega(id) ? F2.baseOf(id) : id, r = G.regionOfDex(b); return !!r && G.regionDone(r); } catch (e) { return true; } };
-          for (const g of FRIENDS.slice().sort((a, b) => (b.rank || 0) - (a.rank || 0) || (b.frB || 0) - (a.frB || 0) || (b.taste ? 1 : 0) - (a.taste ? 1 : 0) || b.level - a.level)) { if (sentF[g.frKey] || sentF[g.uid] || skip[g.uid] || !regOk(g.id) || (perF[pidOf(g.frKey)] || 0) >= 3 || (per[g.id] || 0) >= 2) continue; perF[pidOf(g.frKey)] = (perF[pidOf(g.frKey)] || 0) + 1; if ((per[g.id] = (per[g.id] || 0) + 1) > 2) continue; best.set(g.uid, { m: g, k: 0 }); }
+          for (const g of FRIENDS.slice().sort((a, b) => (b.rank || 0) - (a.rank || 0) || (b.frB || 0) - (a.frB || 0) || (b.taste ? 1 : 0) - (a.taste ? 1 : 0) || b.level - a.level)) { if (sentF[g.frKey] || sentF[g.uid] || skip[g.uid] || skip[g.frKey] || !regOk(g.id) || (perF[pidOf(g.frKey)] || 0) >= 3 || (per[g.id] || 0) >= 2) continue; perF[pidOf(g.frKey)] = (perF[pidOf(g.frKey)] || 0) + 1; if ((per[g.id] = (per[g.id] || 0) + 1) > 2) continue; best.set(g.uid, { m: g, k: 0 }); }
           frTxt = inf.n ? `🤝 친구 ${inf.people}명의 포켓몬 ${inf.n}마리 중 지금 빌릴 수 있는 ${[...best.values()].filter(x => x.m.frKey).length}마리까지 넣어서 골랐어${inf.at ? ` (목록: ${hhmm(inf.at)} 기준)` : ''}` : '🤝 친구 목록이 이 브라우저에 없어서 내 포켓몬만으로 짰어 (게임을 한 번 켜면 생겨)';
         }
         const cands = [...best.values()].map(x => x.m);
