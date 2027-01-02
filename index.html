@@ -38,7 +38,7 @@ select,input{font:inherit;font-size:14px;border:1px solid var(--line);border-rad
   <h1>포캐 엘리트 시뮬</h1>
   <p class="sub">포켓캐치 온라인의 실제 전투 코드로 전설 보스·전설 메가레이드·리그 엘리트 승률을 계산해. 세이브는 읽기만 하고, 게임 서버엔 아무것도 보내지 않아.</p>
 
-  <div class="card" id="lkbox" hidden><div class="row" style="margin:0"><b>📱 PC 연결</b><span id="lkmsg" style="font-size:13px"></span></div><div class="row" style="margin-bottom:0"><button id="lkre">새로 받기</button><button id="lkoff">연결 끊기</button></div></div>
+  <div class="card" id="lkbox" hidden><div class="row" style="margin:0"><b>📱 PC 연결</b><span id="lkmsg" style="font-size:13px"></span></div><div class="row" style="margin-bottom:0"><button id="lkre">새로 받기</button><button id="svdl">세이브 파일 저장</button><button id="svsh" hidden>파일 보내기</button><button id="lkoff">연결 끊기</button></div></div>
   <div class="card" id="stepSave"><details id="svbox" open><summary style="font-weight:700;cursor:pointer;margin-bottom:8px">1. 세이브 불러오기</summary>
     <ol>
       <li>PC 크롬에서 게임 탭(pokecatch-online.app)을 열고 <b>F12</b> → <b>Console</b> <a href="https://pokecatch-online.app/" target="_blank" rel="noopener"><button type="button" style="min-height:28px;padding:2px 8px">🎮 게임 열기</button></a><br><span class="muted">폰으로 플레이했으면 "게임 2개를 찾았어" 창에서 <b>"다른 기기 또는 브라우저"</b> 쪽(최근 것)을 남긴 뒤 복사해</span></li>
@@ -111,6 +111,13 @@ const pullLink = async () => {
 };
 $('#lkadd').onclick = () => { const c = parseLink($('#lkcode').value); if (!c || !realLS) { $('#lkerr').textContent = '❌ 연결 코드가 아니야'; return; } realLS.setItem(LK, JSON.stringify(c)); $('#lkerr').textContent = ''; $('#lkcode').value = ''; pullLink(); };
 $('#lkre').onclick = () => location.reload();
+// 세이브 파일로 저장 / 공유 (받아 온 세이브 그대로)
+const svFile = () => { const t = $('#save').value.trim(); try { if (!Array.isArray(JSON.parse(t).mons)) throw 0; } catch (e) { $('#lkmsg').textContent = '❌ 저장할 세이브가 아직 없어'; return null; } const d = new Date(), z = n => String(n).padStart(2, '0'); return new File([t], `pokecatch-save-${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}.json`, { type: 'application/json' }); };
+$('#svdl').onclick = () => { const f = svFile(); if (!f) return; const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 6e4); $('#svdl').textContent = '저장했어'; setTimeout(() => { $('#svdl').textContent = '세이브 파일 저장'; }, 2500); };
+// 공유 창은 json을 막는 폰이 많아서 안 되면 txt로
+const shFile = f => { for (const g of [f, new File([f], f.name + '.txt', { type: 'text/plain' })]) { try { if (navigator.canShare && navigator.canShare({ files: [g] })) return g; } catch (e) {} } return null; };
+if (shFile(new File(['{}'], 'a.json', { type: 'application/json' }))) $('#svsh').hidden = false;
+$('#svsh').onclick = async () => { const f = svFile(), g = f && shFile(f); if (!g) return; try { await navigator.share({ files: [g], title: g.name }); } catch (e) { if (e.name !== 'AbortError') $('#lkmsg').textContent = '❌ 보내기가 안 돼. 저장을 써줘'; } };
 { let off = 0; $('#lkoff').onclick = e => { if (!off) { off = 1; e.target.textContent = '한 번 더 누르면 끊어'; return; } realLS.removeItem(LK); location.reload(); }; }
 if (realLS && location.hash.startsWith('#link=')) { const c = parseLink(location.hash); const o = readLink(); if (c && (!o || (o.u === c.u && o.k === c.k) || confirm('이미 연결된 PC가 있어. 새 연결로 바꿀까?'))) realLS.setItem(LK, JSON.stringify(c)); history.replaceState(null, '', location.pathname); }
 
