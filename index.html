@@ -2362,7 +2362,8 @@ function setup() {
         h += `<div style="margin:8px 0 4px;font-weight:700">⚔ 보스 포획 <span style="font-weight:400;font-size:11px;color:#666">지금까지 볼 ${bn.toLocaleString()}개 (포획이 있는 보스를 이길 때마다 1개)</span></div>
         <div style="background:#fff;border-radius:8px;padding:6px 8px;font-size:12px;margin-bottom:4px">다음 이로치 <b>${fs ? `${fs[0].toLocaleString()}번째` : '없음'}</b> · 다음 첫 포획 <b>${ff ? `${ff[0].toLocaleString()}번째${ff[2] >= P1 ? ' (열매 필요)' : ''}` : '없음'}</b></div>
         <table style="border-collapse:collapse;font-size:12px;width:100%"><tr style="color:#666;font-size:11px"><th style="text-align:left;font-weight:600">몇 번째</th><th style="font-weight:600">✨ 이로치<br>1%</th><th style="font-weight:600">첫 포획<br>${(P1 * 100).toFixed(1)}%</th><th style="font-weight:600">첫 포획<br>+열매</th><th style="font-weight:600">시간<br>첫포획~이로치</th></tr>${list.map(([a, k, p]) => `<tr style="${p < P0 ? '' : 'background:#fff7ed'}">${td(`<b>${a.toLocaleString()}번째</b> <span style="color:#888;font-size:11px">(${k.toLocaleString()}번)</span>`, 'text-align:left;white-space:nowrap')}${td(p < P0 ? ok : no)}${td(p < P1 ? ok : no)}${td(ok)}${td(`${hm(a, 24)}~${hm(a, 51)}`, 'color:#666;font-size:11px;white-space:nowrap')}</tr>`).join('')}</table>
-        <div style="font-size:11px;color:#666;margin:4px 0 6px">이로치랑 첫 포획은 <b>번호를 같이 써</b>. 번호 하나는 한 번만 쓰고, 지나간 번호는 다시 안 와. 열매는 포획 열매(금색라즈). 시간은 첫 포획 한 판 24초, 이로치전 51초로 계산. 주황 줄은 <b>첫 포획만</b> 되는 번호야 — 그 번호 바로 앞까지 이로치전을 돌리다가 그 판만 첫 포획으로 바꾸면 이로치 쪽 손해가 없어.<br>1% 줄에는 메가 전설·아르세우스 포획도 들어가. 레이드·돌아다니는 전설도 번호를 하나씩 써. 야생 이로치 순번이랑은 따로고, 지거나 포획이 없는 엘리트 I~V는 번호가 안 올라가. 같은 전설을 250번 넘게 놓치면 첫 포획 확률이 0.1%씩 올라서 잡히는 번호가 더 많아져.</div>`;
+        <div style="font-size:11px;color:#666;margin:4px 0 6px">이로치랑 첫 포획은 <b>번호를 같이 써</b>. 번호 하나는 한 번만 쓰고, 지나간 번호는 다시 안 와. 열매는 포획 열매(금색라즈). 시간은 첫 포획 한 판 24초, 이로치전 51초로 계산. 주황 줄은 <b>첫 포획만</b> 되는 번호야 — 그 번호 바로 앞까지 이로치전을 돌리다가 그 판만 첫 포획으로 바꾸면 이로치 쪽 손해가 없어.<br>1% 줄에는 메가 전설·아르세우스 포획도 들어가. 레이드·돌아다니는 전설도 번호를 하나씩 써. 야생 이로치 순번이랑은 따로고, 지거나 포획이 없는 엘리트 I~V는 번호가 안 올라가. 같은 전설을 250번 넘게 놓치면 첫 포획 확률이 판마다 0.1%씩 올라서 잡히는 번호가 더 많아져. 위 표엔 이게 안 들어가 있으니 아래에서 따로 봐.</div>
+        <div id="sqpt" style="background:#fff;border-radius:8px;padding:8px;font-size:12px;margin:4px 0 6px"></div>`;
       }
       // 2) 메가 레이드
       const RAIDS = [['slowbronite', '야도란'], ['gyaradosite', '갸라도스'], ['absolite', '앱솔'], ['abomasite', '눈설왕'], ['pidgeotite', '피죤투'], ['manectite', '썬더볼트'], ['altarianite', '파비코리'], ['glalitite', '얼음귀신'], ['sharpedonite', '샤크니아'], ['lucarionite', '루카리오', 1, 1]];
@@ -2395,6 +2396,23 @@ function setup() {
         for (let i = n; i < n + L && seq.length < 6; i++) { const J = KEYS.filter(([k]) => !(st[k][0] && st[k][1])); if (!J.length) break; if (F('geode4', i, 20) >= 0.1) continue; const [y, yn] = J[Math.min(J.length - 1, Math.floor(F('geode4', i, 21) * J.length))], sh = st[y][0] ? 1 : st[y][1] ? 0 : (F('geode4', i, 22) < 0.1 ? 1 : 0); st[y][sh] = 1; seq.push(`${i - n + 1}번째 ${yn} ${sh ? '<b>이로치</b>' : '일반'}`); }
         h += `<div style="margin:8px 0 4px;font-weight:700">⛏ 지하 슈프림 원석 (N번째로 깔 때)</div>${seq.join(' → ') || '전부 보유'}`; }
       q('#sqout').innerHTML = h;
+      // 첫 포획 계산기: 놓친 판수 보너스(250판부터 판마다 +0.1%)까지 넣어서, 지금부터 이 전설만 잡으면 몇 판째에 잡히는지
+      try {
+        const C = A.CONFIG || {}, PT = C.LEGEND_PITY || null, P1 = (C.LEGENDARY_CAPTURE_RATE || 3) / 255, bn = Math.max(0, Math.floor(+sv.bossN || 0)), box = q('#sqpt');
+        const Z = (A.LegendZones || {}).ZONES, zs = (Array.isArray(Z) ? Z : Object.values(Z || {})).filter(z => z && G.DEX[z.id] && !z.mega && !z.wb && !((sv.dex || {})[z.id] || {}).caught);
+        const tr = id => Math.max(0, Math.floor(+((sv.legTries || {})[id]) || 0)), esc = t => String(t).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+        box.innerHTML = `<b>🎯 첫 포획이 몇 판째인지</b> <span style="color:#666;font-size:11px">놓친 판수 보너스까지 넣은 계산</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;align-items:center"><select id="sqpz">${zs.map(z => `<option value="${z.id}">${esc(G.DEX[z.id].name)}</option>`).join('')}<option value="">직접 입력</option></select>
+          <label>놓친 판 <input id="sqpn" type="number" min="0" style="width:64px"></label> <label>그 전에 다른 보스로 쓸 번호 <input id="sqpk" type="number" min="0" value="0" style="width:64px"></label></div><div id="sqpo" style="line-height:1.7"></div>`;
+        const num = id => Math.max(0, Math.min(99999, Math.floor(+q(id).value || 0)));
+        const calc = () => {
+          const t = num('#sqpn'), sk = num('#sqpk'), find = buff => { for (let k = 1; k <= 5000; k++) { const n = bn + sk + k, rate = (P1 + (PT ? Math.max(0, t + k - 1 - PT.FROM + 1) * PT.STEP : 0)) * buff; let r = 0; for (let d = 0; d < 4; d++) r = Math.max(r, F('bosscatch', n, d)); if (r < Math.pow(rate, 0.25)) return [k, n, rate]; } return null; };
+          const line = (nm2, x) => x ? `<div>${nm2}: <b>${x[0].toLocaleString()}판째</b> <span style="color:#666">(${x[1].toLocaleString()}번 · 그때 포획률 ${(x[2] * 100).toFixed(1)}%)</span></div>` : `<div>${nm2}: 5,000판 안에 없어</div>`;
+          const a = find(1), b = find(1.5); q('#sqpo').innerHTML = line('열매 없이', a) + line('포획 열매 먹고', b) + (b && b[0] > 1 ? `<div style="color:#666;font-size:11px">샌드백으로 쓸 거면 ${(b[0] - 1).toLocaleString()}판까지는 안 잡혀.</div>` : b ? '<div style="color:#b91c1c;font-size:11px">열매를 먹었으면 바로 다음 판에 잡혀.</div>' : '');
+        };
+        const pick = () => { const v = q('#sqpz').value; q('#sqpn').value = v ? tr(v) : 0; calc(); };
+        q('#sqpz').onchange = pick; q('#sqpn').oninput = q('#sqpk').oninput = calc; pick();
+      } catch (e) { const b = q('#sqpt'); if (b) b.textContent = '❌ ' + String(e).slice(0, 80); }
       const d = new Date(); q('#sqmsg').textContent = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')} 세이브 기준`;
     };
     q('#sqrun').onclick = run;
