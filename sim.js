@@ -1049,7 +1049,7 @@
             rm.forEach(m => { if (!pool.includes(m)) pool.push(m); });
             pools[key] = pool;
             // 게임이 테마별로 기억하는 예전 팀들(깊이 간 순서)도 출발점으로: 오늘 쓸 수 있는 애들로만 된 팀
-            const past = []; try { for (const t of ((((S.under || {}).log || {})[key] || {}).t || []).slice().sort((a, b) => b[0] - a[0]).slice(0, 8)) { const tm = (t[3] || []).map(x => own.find(o => o.uid === x[0]) || cands.find(c => c.frKey === x[0])).filter(m => m && !skip[m.uid] && condOk(m)); tm.forEach(m => { if (!pool.includes(m)) pool.push(m); }); if (tm.length === 3 && ok(tm)) past.push(tm); } } catch (e) {}
+            const past = []; try { let mine = []; try { mine = (JSON.parse(localStorage.getItem('pcsim-uglog') || '{}')[key] || []).map(x => [x.f, x.s, x.at, x.t]); } catch (e) {} const sk = new Set(), all = [...((((S.under || {}).log || {})[key] || {}).t || []), ...mine].sort((a, b) => b[0] - a[0]).filter(t => { const k = (t[3] || []).map(x => x[0]).sort().join(); return sk.has(k) ? false : sk.add(k); }); for (const t of all.slice(0, 14)) { const tm = (t[3] || []).map(x => own.find(o => o.uid === x[0]) || cands.find(c => c.frKey === x[0])).filter(m => m && !skip[m.uid] && condOk(m)); tm.forEach(m => { if (!pool.includes(m)) pool.push(m); }); if (tm.length === 3 && ok(tm)) past.push(tm); } } catch (e) {}
             let team = []; for (const m of pool) { if (team.length >= 3) break; if (ok([...team, m])) team.push(m); }
             let cur = await evK(key, team);
             if (cur.avg < 200) { stK[key] = 1; caches[key] = new Map(); cur = await evK(key, team); }
