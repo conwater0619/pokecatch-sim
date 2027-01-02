@@ -2890,6 +2890,7 @@
         <select id="rkk"><option value="fin">최종 진화만</option><option value="all">전부 (진화 전 포함)</option><option value="nor">일반만 (전설·메가 빼고)</option><option value="leg">전설·환상만</option><option value="mega">메가만</option><option value="own">내가 가진 애만</option></select>
         <select id="rkt"><option value="">타입 전체</option>${Object.entries(TY).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
         <select id="rks"><option value="t">총점 순</option><option value="0">지하 순</option><option value="1">보스 순</option><option value="2">타워 순</option><option value="3">센 기술 순</option></select>
+        <select id="rkm" style="display:none"><option value="">기술 타입 전체</option>${Object.entries(TY).map(([k, v]) => `<option value="${k}">${v} 기술</option>`).join('')}</select>
         <input id="rkq" placeholder="이름 찾기" style="flex:1 1 110px;min-width:0"></div>
       <div id="rkgod" style="border:1px solid #f0d78c;background:#fffaf0;border-radius:12px;padding:9px 11px;font-size:12px;line-height:1.6;margin-bottom:6px"><div style="display:flex;justify-content:space-between;font-size:14px"><b>👑 아르세우스 (18종 완성)</b><b style="color:#b7791f">100점 (순위 밖)</b></div>18종을 같은 색으로 다 모으고 <b>전부 5랭 100레벨</b>일 때야. 싸우는 중에 제일 유리한 타입으로 바뀌고 능력치도 +20%라, 세 항목 모두 1등을 넘어.<br>보스전 팀 피해 <b>+27.9%</b> (1등 화이트큐레무 +17.9%) · 타워 <b>117층</b> (1등 원시그란돈 88층) · 지하 혼자 <b>243층</b> (다른 강한 24종은 최고 150층)<br><span style="color:#666">팀에 한 마리만 변신할 수 있어서 지하는 혼자 보낸 값으로 비교했어. 아래 표의 아르세우스는 그 타입 한 마리만 있을 때 점수야.</span></div>
       <div id="rkout" class="nospr"></div>
@@ -2906,19 +2907,20 @@
     w.appendChild(st0); host.appendChild(w);
     const CL = ['#b7791f', '#c2410c', '#be185d', '#6d28d9', '#1d4ed8', '#0f766e', '#4d7c0f', '#57534e', '#78716c', '#78716c'];
     // 센 기술 순: 조건 없는 1등 기술 한 줄 + 조건이 맞을 때 그보다 센 기술은 따로 한 줄씩 (포켓몬이 겹쳐도 됨). 체력이 바닥일 때만 센 기술(기사회생·바둥바둥)은 뺌
-    let hits = null;
-    const hit1 = () => { if (hits) return; hits = []; for (const x of all) { const M = mvs(x.id); if (!M.length) continue; const m = M.find(y => { const u = mvUp(y.k); return !(u && u[0] === 1); }) || M[0]; hits.push({ ...x, hm: m, h: m.dmg }); for (const c of condMv(M, m, true)) if (!c.low) hits.push({ ...x, hm: c, h: c.dmg }); } const mx = Math.max(...hits.map(x => x.h)); for (const x of hits) x.s = [...x.s.slice(0, 3), x.h / mx * 100]; };
+    // mt를 주면 그 타입 기술만 놓고 포켓몬마다 제일 센 걸 고름
+    const hitC = {};
+    const hitsOf = mt => { if (hitC[mt]) return hitC[mt]; const H = []; for (const x of all) { const M = (x.mvA = x.mvA || mvs(x.id)).filter(y => !mt || y.t === mt); if (!M.length) continue; const m = M.find(y => { const u = mvUp(y.k); return !(u && u[0] === 1); }); if (m) H.push({ ...x, hm: m, h: m.dmg }); for (const c of condMv(M, m || { dmg: 0, acc: 0 }, true)) if (!c.low) H.push({ ...x, hm: c, h: c.dmg }); } const mx = Math.max(1, ...H.map(x => x.h)); for (const x of H) x.s = [...x.s.slice(0, 3), x.h / mx * 100]; return hitC[mt] = H; };
     const open = {}, esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const owned = () => { const m = new Map(); for (const x of own) { const o = JSON.parse(BASE.get(x.uid) || JSON.stringify(x)), p = m.get(o.id); if (!p || (o.rank || 0) > (p.rank || 0) || ((o.rank || 0) === (p.rank || 0) && o.shiny && !p.shiny)) m.set(o.id, o); } return m; };
     const draw = () => {
-      const k = q('#rkk').value, ty = q('#rkt').value, so = q('#rks').value, s = q('#rkq').value.trim(), ow = owned(), val = x => so === 't' ? x.t : x.s[+so]; if (so === '3') hit1();
+      const k = q('#rkk').value, ty = q('#rkt').value, so = q('#rks').value, s = q('#rkq').value.trim(), ow = owned(), val = x => so === 't' ? x.t : x.s[+so], mt = so === '3' ? q('#rkm').value : ''; q('#rkm').style.display = so === '3' ? '' : 'none';
       // 순위는 이름·타입으로 거르기 전 목록 기준으로 매김: 걸러도 원래 등수 그대로
-      const L0 = (so === '3' ? hits : all).filter(x => (k === 'all' || (k === 'fin' && fin(x)) || (k === 'nor' && !x.mega && !x.leg && fin(x)) || (k === 'leg' && x.leg && !x.mega) || (k === 'mega' && x.mega) || (k === 'own' && ow.has(x.id)))).sort((a, b) => val(b) - val(a)); L0.forEach((x, i) => { x.i = i + 1; });
+      const L0 = (so === '3' ? hitsOf(mt) : all).filter(x => (k === 'all' || (k === 'fin' && fin(x)) || (k === 'nor' && !x.mega && !x.leg && fin(x)) || (k === 'leg' && x.leg && !x.mega) || (k === 'mega' && x.mega) || (k === 'own' && ow.has(x.id)))).sort((a, b) => val(b) - val(a)); L0.forEach((x, i) => { x.i = i + 1; });
       const LT = ty ? L0.filter(x => x.d.types.includes(ty)) : L0; LT.forEach((x, i) => { x.ti = i + 1; });  // 타입 안에서의 등수
       const L = s ? LT.filter(x => x.d.name.includes(s)) : LT, rkAll = s || ty;
       const by = new Map(); L.forEach(x => { const b = Math.min(9, Math.floor(val(x) / 10)); if (!by.has(b)) by.set(b, []); by.get(b).push(x); });
       const row = x => { const o = ow.get(x.id); return `<div class="rkr" data-i="${x.id}"><span class="rki">${rkAll ? `<b style="color:#333;font-size:13px">${x.i}</b><br><span style="font-size:10px">/${L0.length}</span>` : x.i}</span><img loading="lazy" alt="" src="https://pokecatch-online.app/assets/pokemon/${x.id}.png${A.ICON_REV || ''}" onerror="this.style.visibility='hidden'"><div style="min-width:0"><div class="rkn">${esc(x.d.name)}${o ? ` <span class="own" style="font-size:11px">✔${o.shiny ? '★' : ''}${o.rank ? o.rank + '랭' : ''}</span>` : ''}</div><div class="sub">${ty ? `<b style="color:#333">${TY[ty]} ${x.ti}위</b> · ` : ''}${so === '3' && x.hm ? `${esc(x.hm.n)} (${TY[x.hm.t] || ''}) 데미지 ${x.h.toLocaleString()}${x.hm.why ? `<br><span style="color:#c2410c">⚠ ${x.hm.why}</span>` : ''}` : `지하 ${Math.round(x.s[0])} · 보스 ${Math.round(x.s[1])} · 타워 ${Math.round(x.s[2])}`}</div></div><span class="rkp">${val(x).toFixed(1)}</span></div>`; };
-      let n = 0, h = `<div style="font-size:12px;color:#666;margin:6px 2px 0">${s ? `${L.length}${so === '3' ? '개' : '마리'} 찾음 · ` : ty ? `${TY[ty]} 타입 ${so === '3' ? '포켓몬 기술 ' + LT.length + '개' : LT.length + '마리'} · ` : ''}${rkAll ? `등수는 ${L0.length}${so === '3' ? '개 기술' : '마리'} 중에서` : so === '3' ? `기술 ${L0.length}개 (조건부 기술은 따로 한 줄 · 기사회생·바둥바둥은 뺌)` : `전체 ${L0.length}마리`}</div>`;
+      let n = 0, h = `<div style="font-size:12px;color:#666;margin:6px 2px 0">${s ? `${L.length}${so === '3' ? '개' : '마리'} 찾음 · ` : ty ? `${TY[ty]} 타입 ${so === '3' ? '포켓몬 기술 ' + LT.length + '개' : LT.length + '마리'} · ` : ''}${rkAll ? `등수는 ${L0.length}${so === '3' ? `개 ${mt ? TY[mt] + ' ' : ''}기술` : '마리'} 중에서` : so === '3' ? `${mt ? TY[mt] + ' ' : ''}기술 ${L0.length}개 (조건부 기술은 따로 한 줄 · 기사회생·바둥바둥은 뺌)` : `전체 ${L0.length}마리`}</div>`;
       for (const [b, a] of by) { const key = so + b, o = key in open ? open[key] : s || n < 40; n += a.length; h += `<div class="rkb" data-b="${key}" data-o="${o ? 1 : 0}" style="color:${CL[9 - b]}"><span>${b === 9 ? '90~100점' : b ? b * 10 + '점대' : '10점 아래'}</span><small>${a.length}${so === '3' ? '개' : '마리'} ${o ? '▲' : '▼'}</small></div>${o ? a.map(row).join('') : ''}`; }
       q('#rkgod').style.display = (k === 'fin' || k === 'all' || k === 'leg') && !ty && (!s || '아르세우스'.includes(s)) ? '' : 'none';
       q('#rkout').innerHTML = L.length ? h : '<div style="padding:12px;color:#666">조건에 맞는 포켓몬이 없어</div>';
@@ -2940,7 +2942,7 @@
       const r = e.target.closest('.rkr'); if (!r) return; const n = r.nextElementSibling; if (n && n.classList.contains('rkd')) { n.remove(); return; }
       const x = all.find(y => y.id === +r.dataset.i); if (x) r.insertAdjacentHTML('afterend', detail(x));
     });
-    ['#rkk', '#rkt', '#rks'].forEach(s => { q(s).onchange = draw; }); q('#rkq').oninput = draw;
+    ['#rkk', '#rkt', '#rks', '#rkm'].forEach(s => { q(s).onchange = draw; }); q('#rkq').oninput = draw;
     try { draw(); } catch (e) { q('#rkout').textContent = '❌ ' + String(e).slice(0, 80); }
   })();
 
