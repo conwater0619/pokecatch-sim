@@ -606,6 +606,14 @@
     const THEMES = C.THEMES || [];
     const TK = { flooded: '침수', volcanic: '화산', crystal: '수정', dark: '어둠', ancient: '고대', galleries: '갱도', lush: '수풀', industrial: '공업', frozen: '빙결', ossuary: '유골', hideout: '아지트', meteor: '운석' };
     window.__ugRecs = () => { try { return JSON.parse(localStorage.getItem('pcsim-ugbest') || '{}') || {}; } catch (e) { return {}; } };
+    window.__ugLogRecs = sv => {
+      const R = window.__ugRecs(); let ch = false;
+      for (const [key, v] of Object.entries(((sv && sv.under) || {}).log || {})) for (const t of (v && v.t) || []) {
+        if (!(t[0] > ((R[key] || {}).floors || 0)) || !(t[3] || []).length) continue;
+        R[key] = { floors: t[0], uids: t[3].map(x => x[0]), names: t[3].map(x => { const o = (sv.mons || []).find(m => m.uid === x[0]); return nm(x[1]) + (x[2] ? '★' : '') + ' R' + (o ? o.rank || 0 : 5); }), from: t[1] || 1, at: t[2] || Date.now(), lent: {} }; ch = true;
+      }
+      if (ch && window.__pcSetOwn) { window.__pcSetOwn('pcsim-ugbest', JSON.stringify(R)); if (window.__ugDrawRecs) window.__ugDrawRecs(); }
+    };
     window.__ugNote = slots => {
       const R = window.__ugRecs(); let ch = false;
       for (const x of slots || []) {
@@ -867,6 +875,7 @@
           const sl = ((sv.under || {}).slots || []).map((x, k) => x && { ...x, bay: x.bay ?? k }).filter(Boolean);
           const now = Date.now();
           try { window.__ugNote(sl); } catch (e) {}
+          try { window.__ugLogRecs(sv); } catch (e) {}
           if (!sl.length) { q('#ugpv').innerHTML = '<span style="color:#666">지금 탐사 중인 칸이 없어</span>'; return; }
           const KO = { 'rare-candy': '이상한사탕', 'exp-candy-big': '큰경험치사탕', 'exp-candy-xl': '경험치사탕XL', 'exp-candy-m': '경험치사탕M', 'exp-candy-s': '경험치사탕S', shards: '조각', fossil: '화석', plate: '플레이트' };
           q('#ugpv').innerHTML = sl.sort((a, b) => a.bay - b.bay).map(x => {
@@ -1039,10 +1048,13 @@
             const rec = window.__ugRecs()[key]; const rm = rec ? rec.uids.map(u => own.find(x => x.uid === u) || cands.find(x => x.frKey === u)).filter(m => m && !skip[m.uid] && condOk(m)) : [];
             rm.forEach(m => { if (!pool.includes(m)) pool.push(m); });
             pools[key] = pool;
+            // 게임이 테마별로 기억하는 예전 팀들(깊이 간 순서)도 출발점으로: 오늘 쓸 수 있는 애들로만 된 팀
+            const past = []; try { for (const t of ((((S.under || {}).log || {})[key] || {}).t || []).slice().sort((a, b) => b[0] - a[0]).slice(0, 8)) { const tm = (t[3] || []).map(x => own.find(o => o.uid === x[0]) || cands.find(c => c.frKey === x[0])).filter(m => m && !skip[m.uid] && condOk(m)); tm.forEach(m => { if (!pool.includes(m)) pool.push(m); }); if (tm.length === 3 && ok(tm)) past.push(tm); } } catch (e) {}
             let team = []; for (const m of pool) { if (team.length >= 3) break; if (ok([...team, m])) team.push(m); }
             let cur = await evK(key, team);
             if (cur.avg < 200) { stK[key] = 1; caches[key] = new Map(); cur = await evK(key, team); }
             if (rm.length === 3 && ok(rm)) { const r = await evK(key, rm); if (await beats(key, r, cur)) { team = rm; cur = r; } }
+            for (const tm of past) { if (window.__pcStop) break; const r = await evK(key, tm); if (await beats(key, r, cur)) { team = tm.slice(); cur = r; } }
             const climb = async () => {
             for (let pass = 0, imp = true; pass < 2 && imp; pass++) { imp = false;  // 바뀐 게 있으면 한 바퀴 더
               for (let s = 0; s < team.length; s++) for (const c of pool) {

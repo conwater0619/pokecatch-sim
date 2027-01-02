@@ -1001,10 +1001,13 @@ function setup() {
             const rec = window.__ugRecs ? window.__ugRecs()[key] : null; const rm = rec ? rec.uids.map(u => own.find(x => x.uid === u) || cands.find(x => x.frKey === u)).filter(m => m && !skip[m.uid] && condOk(m)) : [];
             rm.forEach(m => { if (!pool.includes(m)) pool.push(m); });
             pools[key] = pool;
+            // 게임이 테마별로 기억하는 예전 팀들(깊이 간 순서)도 출발점으로: 오늘 쓸 수 있는 애들로만 된 팀
+            const past = []; try { for (const t of ((((S.under || {}).log || {})[key] || {}).t || []).slice().sort((a, b) => b[0] - a[0]).slice(0, 8)) { const tm = (t[3] || []).map(x => own.find(o => o.uid === x[0]) || cands.find(c => c.frKey === x[0])).filter(m => m && !skip[m.uid] && condOk(m)); tm.forEach(m => { if (!pool.includes(m)) pool.push(m); }); if (tm.length === 3 && ok(tm)) past.push(tm); } } catch (e) {}
             let team = []; for (const m of pool) { if (team.length >= 3) break; if (ok([...team, m])) team.push(m); }
             let cur = await evK(key, team);
             if (cur.avg < 200) { stK[key] = 1; caches[key] = new Map(); cur = await evK(key, team); }
             if (rm.length === 3 && ok(rm)) { const r = await evK(key, rm); if (await beats(key, r, cur)) { team = rm; cur = r; } }
+            for (const tm of past) { if (window.__pcStop) break; const r = await evK(key, tm); if (await beats(key, r, cur)) { team = tm.slice(); cur = r; } }
             const climb = async () => {
             for (let pass = 0, imp = true; pass < 2 && imp; pass++) { imp = false;  // 바뀐 게 있으면 한 바퀴 더
               for (let s = 0; s < team.length; s++) for (const c of pool) {
