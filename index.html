@@ -199,9 +199,9 @@ function setup() {
     const out = MEGA_IDS.map(id => [id, '메가레이드 · ' + (G.DEX[id]?.name || id)]);
     const seen = new Set(MEGA_IDS);
     for (const z of [...zl(LZ0.ZONES), ...zl(LZ0.ROAM_ZONES)]) {
-      if (!z || z.noElite || seen.has(z.id)) continue; seen.add(z.id);
+      if (!z || (z.noElite && !z.chromaOf) || seen.has(z.id)) continue; seen.add(z.id);
       let f = z.id; try { f = LZ0.eliteFoe(z) || z.id; } catch (e) {}
-      out.push([z.id, (REG[z.region] || z.region || '') + ' · ' + (G.DEX[f]?.name || f)]);
+      out.push([z.id, (REG[z.region] || z.region || '') + ' · ' + (G.DEX[f]?.name || f) + (z.chromaOf ? ' (이로치전만)' : '')]);
     }
     if (!seen.has(493) && A.WorldBoss) out.push([493, '👑 아르세우스 (엘리트·이로치전)']);
     for (const reg of ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos']) {
