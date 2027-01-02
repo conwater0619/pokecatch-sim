@@ -463,6 +463,16 @@
         for (const r of uniq) { if (window.__pcStop) { finals.push(r); continue; } say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); finals.push(await evalTeam(r.team, NF)); }
         // 최종 순서: 목표 넘은 팀(투자 적은 순) → 그다음은 승률 높은 순 (진행도는 동점일 때만)
         finals.sort((a, b) => { const A1 = okR(a), B1 = okR(b); if (A1 !== B1) return A1 ? -1 : 1; if (A1 && B1) return cmp(a, b); if (fast) return val(b) - val(a); const d = b.w / b.n - a.w / a.n; return Math.abs(d) > 1e-9 ? d : b.sc - a.sc; });
+        // 빨리 잡기: 약한 애의 차례가 오히려 시간을 잡아먹을 수 있어서, 한 마리씩 빼 보고 3% 넘게 빨라지면 그 팀으로 (보스 체력은 인원이랑 상관없음)
+        if (fast && finals[0] && finals[0].t > 0) {
+          const f0 = finals[0]; let cur = f0;
+          for (let go = true; go && cur.team.length > 4 && !window.__pcStop;) {
+            go = false; let b = null;
+            for (const m of cur.team) { if (fixed.includes(m)) continue; say(`⏱ ${cur.team.length - 1}마리로 줄여 보는 중…`); const r = await evalTeam(cur.team.filter(x => x !== m), NF, false, 1.2); if (!r.cut && r.w / r.n >= 0.95 && r.t > 0 && r.t < cur.t * 0.97 && (!b || r.t < b.t)) b = r; }
+            if (b) { cur = b; go = true; }
+          }
+          if (cur !== f0) finals.unshift(cur);
+        }
         // (출전 순서는 게임이 알아서 정해서 결과에 영향 없음: 레이드는 6마리가 한꺼번에 나오고, 리그는 게임이 상대에 맞춰 내보냄)
         // 6) 최소 투자: 비싼 투자부터 하나씩 빼보고, 승률이 목표 이상이면 안 해도 되는 걸로
         const minInvOf = async res0 => {
