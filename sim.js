@@ -828,7 +828,7 @@
       box.style.cssText = 'margin:8px 0;padding:6px;border:1px dashed #9fd3ab;border-radius:8px';
       box.innerHTML = `<b>🗺 지하 칸 한 번에 짜기</b> <span style="font-size:11px;color:#666">짤 칸만 체크해 (탐사 중인 칸은 자동으로 빠져) — 칸마다 겹치지 않게 3마리씩 고르고, 시작층까지 추천해</span>
         <div id="ug4slots" style="font-size:13px;margin:4px 0"></div>
-        <div style="margin:4px 0"><select id="ug4q"><option value="8">빠르게</option><option value="11" selected>보통</option><option value="14">꼼꼼히</option></select> <select id="ug4n" title="시작층 추천 방법"><option value="0" selected>시작층: 평균표로 추천 (빠름)</option><option value="10">내 팀으로 시작층마다 10번</option><option value="20">내 팀으로 20번</option></select> <label style="font-size:12px;white-space:nowrap"><input type="checkbox" id="ug4fr" checked> 🤝 친구 포켓몬도 넣기</label> <label style="font-size:12px;white-space:nowrap"><input type="number" id="ug4min" value="310" min="0" max="1000" style="width:58px">층 못 넘으면 보류</label> <select id="ug4v" title="다 짠 팀을 새 주사위로 몇 번 돌려서 확인할지"><option value="8">확인 8번</option><option value="30" selected>확인 30번</option><option value="100">확인 100번 (정밀)</option></select> <button id="ug4run">체크한 칸 짜기</button> <button id="ug4res" title="12개 테마를 다 돌려 봐서 5분쯤 걸려. 이 탭을 보고 있어야 빨라">🎒 누구를 아껴 둘까</button> <button id="ug4tab">도달층별 시작층 표</button> <span id="ug4msg" style="font-size:12px"></span></div>
+        <div style="margin:4px 0"><select id="ug4goal" title="무엇을 많이 받게 짤지"><option value="sup" selected>지존 원석 먼저</option><option value="all">전체 보상</option></select> <select id="ug4q"><option value="8">빠르게</option><option value="11" selected>보통</option><option value="14">꼼꼼히</option></select> <select id="ug4n" title="시작층 추천 방법"><option value="0" selected>시작층: 평균표로 추천 (빠름)</option><option value="10">내 팀으로 시작층마다 10번</option><option value="20">내 팀으로 20번</option></select> <label style="font-size:12px;white-space:nowrap"><input type="checkbox" id="ug4fr" checked> 🤝 친구 포켓몬도 넣기</label> <label style="font-size:12px;white-space:nowrap"><input type="number" id="ug4min" value="310" min="0" max="1000" style="width:58px">층 못 넘으면 보류</label> <select id="ug4v" title="다 짠 팀을 새 주사위로 몇 번 돌려서 확인할지"><option value="8">확인 8번</option><option value="30" selected>확인 30번</option><option value="100">확인 100번 (정밀)</option></select> <button id="ug4run">체크한 칸 짜기</button> <button id="ug4res" title="12개 테마를 다 돌려 봐서 5분쯤 걸려. 이 탭을 보고 있어야 빨라">🎒 누구를 아껴 둘까</button> <button id="ug4tab">도달층별 시작층 표</button> <span id="ug4msg" style="font-size:12px"></span></div>
         <details id="ug4cond" style="font-size:12px;margin:4px 0"><summary>⚙️ 조건 · 🚫 아껴 둘 포켓몬 <span id="ug4exn"></span></summary>
           <div style="margin:4px 0"><label><input type="checkbox" id="ug4noleg"> 내 전설·환상 빼기</label> <label><input type="checkbox" id="ug4shiny"> 내 이로치만</label> <label>내 랭크 <select id="ug4minr"><option value="0">상관없음</option><option value="1">R1 이상</option><option value="3">R3 이상</option><option value="5">R5만</option></select></label></div>
           <div style="display:flex;gap:4px"><input id="ug4exin" list="${DLID}" placeholder="아껴 둘 포켓몬 고르기" style="flex:1;min-width:0;font-size:14px"><button id="ug4exadd">빼 두기</button></div>
@@ -1047,12 +1047,16 @@
         let evals = 0;
         try {
           const built = [];
-          const gvF = f => { const st0 = starts.filter(x => x <= recStart(f)).pop() || 1; const t = tabRow(st0, f); return (t ? t.geo.reduce((a, n, k) => a + n * GW[k], 0) : 0) + f / 1000; };
+          // 지존 원석 먼저: 150층부터 나오고 깊을수록 잘 나옴(250층부터 최고). 시작층 보상(150층 ×1.3)은 원석 개수에도 붙고, 친구 보너스는 원석엔 안 붙음
+          const supG = (q('#ug4goal') || {}).value === 'sup', UL = (A.CONFIG.UNDERGROUND || {}).LOOT || {}, supW = (UL.BANDS || []).map((_, b) => { const I = UL.ITEMS || [], g4 = I.find(i => i.kind === 'geode' && i.tier === 4) || { w: [] }, a = I.reduce((x, i) => x + (i.w[b] || 0), 0) || 1, c = I.filter(i => i.guard).reduce((x, i) => x + ((i.g || i.w)[b] || 0), 0) || 1; return [(g4.w[b] || 0) / a * (UL.WALL_ROLLS || 0), ((g4.g || g4.w)[b] || 0) / c * (UL.GUARD_ROLLS || 0)]; });
+          const supC = {}; const supOf = (F, st0) => { const k = st0 || 1, CU = A.CONFIG.UNDERGROUND, arr = supC[k] || (supC[k] = [0]); const ft = (+(CU.START_BONUS || {})[k] || 1) * (+CU.LOOT_MULT || 1); for (let x = arr.length; x <= Math.ceil(F) + 1; x++) { let b = 0; (UL.BANDS || []).forEach((v, i) => { if (x >= v) b = i; }); arr.push(arr[x - 1] + (x < k ? 0 : ft * ((supW[b] || [0, 0])[0] + (x % (CU.GUARD_EVERY || 10) ? 0 : (supW[b] || [0, 0])[1])))); } const lo = Math.floor(F); return arr[lo] + (arr[lo + 1] - arr[lo]) * (F - lo); };
+          const gvSup = F => supOf(Math.max(0, F), starts.includes(150) && F >= 200 ? 150 : 100) * 1000 + F / 1000;
+          const gvF = f => { if (supG) return gvSup(f); const st0 = starts.filter(x => x <= recStart(f)).pop() || 1; const t = tabRow(st0, f); return (t ? t.geo.reduce((a, n, k) => a + n * GW[k], 0) : 0) + f / 1000; };
           // 1) 칸마다 따로 (다른 칸은 신경 안 쓰고) 좋은 팀을 찾으면서, 돌려본 팀을 전부 모아 둠
           const caches = {}, pools = {};
           // 실제로 보낼 시작층으로 계산 (보통 100층 시작 · 그 팀이 200층도 못 가면 1층)
-          const stK = {}; const ST = key => stK[key] || 100;
-          const frAdd = t => t.reduce((a, m) => Math.max(a, m.frB || 0), 0) * 100;  // 친구 보너스 1%는 약 1층 값어치로 침 (1층 더 가면 보상이 0.45%쯤 늘지만, 원석에는 보너스가 안 붙어서 절반으로)
+          const stK = {}; const ST = key => stK[key] || (supG && starts.includes(150) ? 150 : 100);
+          const frAdd = t => supG ? 0 : t.reduce((a, m) => Math.max(a, m.frB || 0), 0) * 100;  // 친구 보너스 1%는 약 1층 값어치로 침 (1층 더 가면 보상이 0.45%쯤 늘지만, 원석에는 보너스가 안 붙어서 절반으로)
           const evK = async (key, t) => { const c = caches[key]; const k = t.map(m => m.uid).sort().join(','); if (c.has(k)) return c.get(k); const r = await runMany(t, key, ST(key), 3); const v = { t: t.slice(), avg: r.avg + frAdd(t) }; c.set(k, v); evals++; return v; };
           // 3번만 돌리면 운 좋은 팀이 뽑히기 쉬워서, 이긴 것 같을 때는 새 주사위로 더 돌려 다시 겨룸
           const deepK = async (key, v) => { if (v.deep == null) { const r = await runMany(v.t, key, ST(key), 9, 100); v.deep = (v.avg * 3 + (r.avg + frAdd(v.t)) * 9) / 12; } return v.deep; };
@@ -1126,7 +1130,7 @@
           // 팀을 다른 칸(테마)에 넣는 게 나은지: 팀×칸 전부 돌려보고 원석 가치 합이 제일 큰 배치로
           let finalPairs = built.map(b => ({ ...b, moved: false }));
           if (built.length > 1 && !window.__pcStop) {
-            const gvAt = f => { const st0 = starts.filter(x => x <= recStart(f)).pop() || 1; const t = tabRow(st0, f); return (t ? t.geo.reduce((a, n, k) => a + n * GW[k], 0) : 0) + f / 1000; };
+            const gvAt = f => { if (supG) return gvSup(f); const st0 = starts.filter(x => x <= recStart(f)).pop() || 1; const t = tabRow(st0, f); return (t ? t.geo.reduce((a, n, k) => a + n * GW[k], 0) : 0) + f / 1000; };
             const val = built.map(() => []), reachM = built.map(() => []);
             for (let t = 0; t < built.length; t++) for (let s2 = 0; s2 < built.length; s2++) {
               if (window.__pcStop) break;
@@ -1143,7 +1147,7 @@
           }
           // 칸끼리 포켓몬 1:1 맞바꾸기 — 앞 칸이 센 애를 먼저 가져가서 다른 칸이 크게 손해 보는 경우를 잡음 (원석 가치 합 기준, 같은 주사위 묶음)
           if (finalPairs.length > 1 && !window.__pcStop) {
-            const gv2 = f => { const st0 = starts.filter(x => x <= recStart(f)).pop() || 1; const t = tabRow(st0, f); return (t ? t.geo.reduce((a, n, k) => a + n * GW[k], 0) : 0) + f / 1000; };
+            const gv2 = f => { if (supG) return gvSup(f); const st0 = starts.filter(x => x <= recStart(f)).pop() || 1; const t = tabRow(st0, f); return (t ? t.geo.reduce((a, n, k) => a + n * GW[k], 0) : 0) + f / 1000; };
             const sc = new Map();
             const evS = async (t, key) => { const k = key + '|' + t.map(m => m.uid).sort().join(','); if (!sc.has(k)) { sc.set(k, (await runMany(t, key, ST(key), 3)).avg); evals++; } return sc.get(k); };
             const cur = []; for (const p of finalPairs) cur.push(await evS(p.team, p.key));
@@ -1162,7 +1166,7 @@
           const finR = finalPairs.map(() => null);
           if (!window.__pcStop && !window.__ugNoFinal) {
             const kOf = t => t.map(m => m.uid).sort().join(',');
-            const gvI = f => { const st0 = starts.filter(x => x <= recStart(f)).pop() || 1, g = x => { const t = tabRow(st0, x); return t ? t.geo.reduce((a, n, k) => a + n * GW[k], 0) : 0; }, lo = Math.floor(f / 25) * 25, w = (f - lo) / 25; return g(lo) * (1 - w) + g(lo + 25) * w + f / 1000; };
+            const gvI = f => { if (supG) return gvSup(f); const st0 = starts.filter(x => x <= recStart(f)).pop() || 1, g = x => { const t = tabRow(st0, x); return t ? t.geo.reduce((a, n, k) => a + n * GW[k], 0) : 0; }, lo = Math.floor(f / 25) * 25, w = (f - lo) / 25; return g(lo) * (1 - w) + g(lo + 25) * w + f / 1000; };
             const R = [];
             for (let d = 0; d < finalPairs.length; d++) {
               const P = finalPairs[d], others = new Set(finalPairs.filter((_, k) => k !== d).flatMap(x => x.team.map(m => m.uid)));
@@ -1194,10 +1198,10 @@
             const chk = { n: sf.length, avg: reach.avg, lo: at4(0.1), hi: at4(0.9), goal, p: goal ? sf.filter(f => f >= goal).length / sf.length : 1, st: ST(key) };
             if (!NR) {
               for (const st0 of starts) { if (st0 >= reach.avg - 10) continue; const t = tabRow(st0, reach.avg); if (t) per.push({ start: st0, floors: reach.avg, money: t.money, geo: t.geo, gv: t.geo.reduce((a, n, k) => a + n * GW[k], 0), table: true }); }
-              const want = starts.filter(x => x <= recStart(reach.avg)).pop() || 1;
+              const want = supG && ST(key) === 150 && reach.avg >= 200 ? 150 : starts.filter(x => x <= recStart(reach.avg)).pop() || 1;
               const bestG = per.find(x => x.start === want) || per[0];
               const bestM = per.slice().sort((a, b) => b.money - a.money)[0] || per[0];
-              plans.push({ key, i, team, per, bestG, bestM, reach: reach.avg, moved, chk });
+              plans.push({ key, i, team, per, bestG, bestM, reach: reach.avg, moved, chk, sup: reach.fl.reduce((a, x) => a + supOf(x, (bestG || {}).start), 0) / reach.fl.length });
               continue;
             }
             for (const st0 of starts) {
@@ -1219,10 +1223,10 @@
         q('#ug4out').innerHTML = (frTxt ? `<div style="font-size:12px;color:#a21caf">${frTxt}</div>` : '') + plans.map((p, pi) => `<div style="border-top:1px solid #cde5d2;padding:6px 0">
           <b>${p.i + 1}번 칸 · ${TK[p.key] || p.key}</b>${p.moved ? ' <span style="font-size:11px;color:#7c3aed">🔄 다른 칸용으로 짠 팀이 여기서 더 나아서 바꿈</span>' : ''} → <b style="color:#15803d">${p.bestG.start}층에서 시작</b> <span style="font-size:12px;color:#666">(평균 ${Math.round(p.bestG.floors)}층 도달)</span> <button class="ug4use" data-i="${pi}">넣기</button> <button class="ug4ask" data-i="${pi}">🙏 빌리면 좋은 포켓몬</button><div class="ug4asko" data-i="${pi}"></div>
           <span style="font-size:13px">${p.team.map(m => { const o = clone(m); return `${nm(o.id)}${o.shiny ? '★' : ''} R${o.rank || 0}${m.frName ? ` <span style="color:#a21caf;font-size:12px">🤝${esc4(m.frName)}</span>` : ''}<button class="ug4no" data-u="${esc4(m.uid)}" title="아껴 두기 — 다음에 짤 때 빼기" style="font-size:10px;padding:0 3px;margin-left:2px">🚫</button>`; }).join(' · ')}</span>
-          <br><span style="font-size:12px;color:#444">🎲 새로 ${p.chk.n}번 돌려 보니 평균 ${Math.round(p.chk.avg)}층 · 보통 ${p.chk.lo}~${p.chk.hi}층${p.chk.goal ? ` · <b style="color:${p.chk.p >= 0.5 ? '#15803d' : '#dc2626'}">${p.chk.goal}층까지 갈 확률 ${Math.round(p.chk.p * 100)}%</b>` : ''} <span style="color:#888">(${p.chk.st}층 시작)</span></span>${p.chk.goal && p.chk.p < 0.5 ? `<br><b style="color:#dc2626;font-size:12px">⏸ ${p.chk.goal}층을 못 넘을 때가 더 많아 — 보내지 말고 아껴 둬</b>` : ''}
+          <br><span style="font-size:12px;color:#444">🎲 새로 ${p.chk.n}번 돌려 보니 평균 ${Math.round(p.chk.avg)}층 · 보통 ${p.chk.lo}~${p.chk.hi}층${p.chk.goal ? ` · <b style="color:${p.chk.p >= 0.5 ? '#15803d' : '#dc2626'}">${p.chk.goal}층까지 갈 확률 ${Math.round(p.chk.p * 100)}%</b>` : ''} <span style="color:#888">(${p.chk.st}층 시작)</span> · 💎 지존 원석 기대 <b>${p.sup == null ? '-' : p.sup.toFixed(2)}개</b></span>${p.chk.goal && p.chk.p < 0.5 ? `<br><b style="color:#dc2626;font-size:12px">⏸ ${p.chk.goal}층을 못 넘을 때가 더 많아 — 보내지 말고 아껴 둬</b>` : ''}
           <table style="width:100%;font-size:11px;border-collapse:collapse;margin-top:3px"><tr style="color:#666"><td>시작</td><td>도달</td><td>원석 (평균 개수)</td><td>돈</td></tr>${p.reach ? `<tr><td colspan="4" style="color:#888">평균표 기준 (내 팀 도달 ${Math.round(p.reach)}층 ≈ ${bucket(p.reach)}층 줄)</td></tr>` : ''}
           ${p.per.map(x => `<tr style="${x === p.bestG ? 'background:#e9fbe9;font-weight:700' : ''}"><td>${x.start}층</td><td>${Math.round(x.floors)}</td><td>${geoTxt(x.geo)}</td><td>${Math.round(x.money / 1e4)}만${x === p.bestM ? ' 💰' : ''}</td></tr>`).join('')}</table></div>`).join('')
-          + `<div style="font-size:11px;color:#666;margin-top:4px">📏 평균표 규칙: 도달 200층 미만이면 1층 시작, 200층 이상이면 100층 시작 (150층은 손해) · 초록 줄 = 원석 가치(아래 등급 3개 = 위 등급 1개로 환산)가 제일 큰 시작층 · 💰 = 돈이 제일 많은 시작층 · 시작층마다 고른 횟수만큼 돌린 평균이야 (5번이면 슈프림 원석 하나에 순위가 바뀔 수 있어서 20번 추천) · 시작층은 그 층 기록이 있어야 고를 수 있어</div>`;
+          + `<div style="font-size:11px;color:#666;margin-top:4px">📏 평균표 규칙: 도달 200층 미만이면 1층 시작, 200층 이상이면 100층 시작 (전체 보상으로는 150층 시작이 손해). 💎 '지존 원석 먼저'로 짜면 150층 시작 — 시작층 보상 ×1.3이 원석 개수에도 붙어서 지존·전설은 이쪽이 더 많이 나오고, 대신 낮은 등급 원석과 돈이 줄어 · 초록 줄 = 원석 가치(아래 등급 3개 = 위 등급 1개로 환산)가 제일 큰 시작층 · 💰 = 돈이 제일 많은 시작층 · 시작층마다 고른 횟수만큼 돌린 평균이야 (5번이면 슈프림 원석 하나에 순위가 바뀔 수 있어서 20번 추천) · 시작층은 그 층 기록이 있어야 고를 수 있어</div>`;
         qa('.ug4ask').forEach(b => b.onclick = async () => {
           if (busy4 || busy) return; busy4 = true; window.__pcStop = false; b.disabled = true;
           const p = plans[+b.dataset.i], box5 = qa('.ug4asko')[+b.dataset.i], nmR = m => { const o = clone(m); return nm(o.id) + (o.shiny ? '★' : ''); };
