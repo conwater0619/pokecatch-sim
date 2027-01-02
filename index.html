@@ -796,6 +796,22 @@ function setup() {
       const avg = fl.reduce((a, b) => a + b, 0) / fl.length;
       return { avg, min: Math.min(...fl), max: Math.max(...fl), fl };
     };
+    // 🏁 결선: 상위 후보들을 새 주사위로 점점 많이 돌려서(30판 → 남은 팀 100판) 운 좋은 팀이 뽑히는 걸 막음. 다 같은 주사위라 팀끼리 공평함
+    const FINAL = [[30, 3], [100, 3]];
+    const finalRound = async (list, key, start, tick, stages = FINAL) => {
+      let L = list.map(v => ({ ...v, fl: [] }));
+      const sc = v => v.fl.reduce((a, b) => a + b, 0) / (v.fl.length || 1) + (v.add || 0);
+      for (const [n, keep] of stages) {
+        for (let i = 0; i < L.length; i++) {
+          if (window.__pcStop) return null;
+          tick(n, i + 1, L.length);
+          const v = L[i]; while (v.fl.length < n) { if (window.__pcStop) return null; const r = await runMany(v.t, key, start, Math.min(10, n - v.fl.length), 2000 + v.fl.length); v.fl.push(...r.fl); }
+        }
+        L.sort((a, b) => sc(b) - sc(a));
+        L = L.filter((v, i) => i < keep || v.must);
+      }
+      return L.map(v => ({ ...v, avg: v.fl.reduce((a, b) => a + b, 0) / v.fl.length, min: Math.min(...v.fl), max: Math.max(...v.fl), n: v.fl.length })).sort((a, b) => sc(b) - sc(a));
+    };
     const show = (mons, r, key, start) => {
       const div = document.createElement('div');
       div.style.cssText = 'border-top:1px solid #cde5d2;padding:6px 0';
@@ -875,10 +891,9 @@ function setup() {
       }
       const tops = [...cache.values()].filter(r => r.n === 3).sort((a, b) => b.avg - a.avg);
       const uniq = [], seen = new Set();
-      for (const r of tops) { const k = key2(r.t); if (seen.has(k)) continue; seen.add(k); uniq.push(r); if (uniq.length >= 3) break; }
-      const finals = [];
-      for (const r of uniq) { if (window.__pcStop) { finals.push(r); continue; } say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); finals.push(await ev(r.t, 8)); }
-      finals.sort((a, b) => b.avg - a.avg);
+      for (const r of tops) { const k = key2(r.t); if (seen.has(k)) continue; seen.add(k); uniq.push(r); if (uniq.length >= 6) break; }
+      if (!uniq.some(r => key2(r.t) === key2(cur.t))) uniq.push(cur);
+      const finals = (await finalRound(uniq, key, start, (n, i, all) => say(`🏁 결선 ${n}판씩 확인 중 (${i}/${all})…`))) || uniq.slice(0, 3);
       const out = q('#ugout');
       finals.slice().reverse().forEach((r, ri) => {
         const d = show(r.t, r, key, start);
@@ -910,6 +925,7 @@ function setup() {
           <div id="ug4exl" style="margin-top:4px"></div></details>
         <div id="ug4out"></div>`;
       q('#ugend').before(box);
+      box.insertAdjacentHTML('beforebegin', `<details id="ugty" style="margin-top:8px;background:#f1f8f3;border-radius:12px;padding:8px 11px;margin-bottom:6px;font-size:12px"><summary style="font-size:13px;font-weight:700">⛏ 지하 테마별로 넣으면 좋은 타입</summary><table style="width:100%;border-collapse:collapse;margin-top:6px">${[['침수', '강철·얼음·비행', '에스퍼·고스트'], ['화산', '물·땅·풀', '불꽃·강철·독'], ['수정', '불꽃·비행·페어리', '독'], ['어둠', '강철·독·얼음', '풀·노말·고스트'], ['고대', '페어리·비행·얼음', '독·격투'], ['갱도', '얼음·바위', '풀·불꽃'], ['수풀', '불꽃·비행·강철', '고스트·땅·노말'], ['공업', '강철·땅·독', '페어리·물·벌레'], ['빙결', '얼음·물·전기', '악·고스트'], ['유골', '얼음·악·물', '고스트·에스퍼·비행'], ['아지트', '비행·불꽃·페어리', '고스트·풀·악'], ['운석', '페어리·비행·물', '독·강철']].map(([t, g, b]) => `<tr style="border-top:1px solid #dbe9df"><td style="padding:3px 6px 3px 0;font-weight:700">${t}</td><td style="color:#15803d">${g}</td><td style="color:#b91c1c">${b}</td></tr>`).join('')}</table><div style="color:#666;margin-top:5px;line-height:1.5">초록은 팀에 한 마리 있으면 더 깊이 가는 타입, 빨강은 덜 가는 타입이야. 센 포켓몬 30여 마리로 테마마다 400팀씩 돌려서, 포켓몬 자체가 센 건 빼고 타입 몫만 계산했어. 셋을 같은 타입으로 맞추지 말고 초록에서 서로 다른 타입을 섞는 게 좋아.</div></details>`);
       const drawEx = () => {
         const L = exList(); q('#ug4exn').textContent = L.length ? `(${L.length}마리 빼는 중)` : '';
         q('#ug4exl').innerHTML = L.length ? L.map(u => { const m = own.find(x => x.uid === u) || FRIENDS.find(x => x.uid === u); const t = m ? (o => nm(o.id) + (o.shiny ? '★' : '') + ' R' + (o.rank || 0) + (m.frName ? ' 🤝' : ''))(clone(m)) : (/^pcguest-/.test(u) ? '친구 포켓몬' : '지금 박스에 없는 포켓몬'); return `<button class="ug4exx" data-u="${String(u).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';')}" style="font-size:11px;margin:1px">${t} ✕</button>`; }).join('') + ' <button id="ug4exclr" style="font-size:11px">전부 풀기</button>' : '<span style="color:#666">빼 둔 포켓몬이 없어. 결과에 나온 포켓몬 옆 🚫를 눌러도 돼</span>';
@@ -1231,7 +1247,30 @@ function setup() {
                 if (gv2(fa) + gv2(fb) > gv2(cur[a]) + gv2(cur[b]) + 1e-9) { finalPairs[a] = { ...P1, team: ta }; finalPairs[b] = { ...P2, team: tb }; cur[a] = fa; cur[b] = fb; imp = true; }
               } }
           }
-          for (const { key, i, team, moved } of finalPairs) {
+          // 🏁 결선: 칸마다 (지금 고른 팀 + 상위 팀들)을 100판까지 돌려 보고, 안 겹치게 고르는 걸 정확한 평균으로 다시 함
+          const finR = finalPairs.map(() => null);
+          if (!window.__pcStop && !window.__ugNoFinal) {
+            const kOf = t => t.map(m => m.uid).sort().join(',');
+            const gvI = f => { const st0 = starts.filter(x => x <= recStart(f)).pop() || 1, g = x => { const t = tabRow(st0, x); return t ? t.geo.reduce((a, n, k) => a + n * GW[k], 0) : 0; }, lo = Math.floor(f / 25) * 25, w = (f - lo) / 25; return g(lo) * (1 - w) + g(lo + 25) * w + f / 1000; };
+            const R = [];
+            for (let d = 0; d < finalPairs.length; d++) {
+              const P = finalPairs[d], others = new Set(finalPairs.filter((_, k) => k !== d).flatMap(x => x.team.map(m => m.uid)));
+              const all = [...(caches[P.key] || new Map()).values()].map(v => ({ t: v.t, a: v.deep ?? v.avg - 8 })).sort((a, b) => b.a - a.a);
+              const L = [{ t: P.team, must: true, add: frAdd(P.team) }], sk = new Set([kOf(P.team)]);
+              const put = (src, n) => { for (const v of src) { if (n <= 0) break; const k = kOf(v.t); if (sk.has(k)) continue; sk.add(k); L.push({ t: v.t, add: frAdd(v.t) }); n--; } };
+              put(all.filter(v => !v.t.some(m => others.has(m.uid))), 3); put(all, 3);
+              const r = await finalRound(L, P.key, ST(P.key), (n, i, c) => say(`🏁 ${P.i + 1}번 칸 ${TK[P.key] || P.key} · 결선 ${n}판씩 (${i}/${c})…`));
+              if (!r) break; R.push(r);
+            }
+            if (R.length === finalPairs.length) {
+              let bst = null; const pick = [], used = new Set();
+              const go = (d, sum) => { if (d === R.length) { if (!bst || sum > bst.sum + 1e-9) bst = { sum, pick: pick.slice() }; return; }
+                for (const x of R[d]) { if (x.t.some(m => used.has(m.uid))) continue; x.t.forEach(m => used.add(m.uid)); pick.push(x); go(d + 1, sum + gvI(x.avg + (x.add || 0))); pick.pop(); x.t.forEach(m => used.delete(m.uid)); } };
+              go(0, 0);
+              if (bst) bst.pick.forEach((x, d) => { if (kOf(x.t) !== kOf(finalPairs[d].team)) finalPairs[d] = { ...finalPairs[d], team: x.t.slice() }; finR[d] = { avg: x.avg, fl: x.fl }; });
+            }
+          }
+          for (const [fd, { key, i, team, moved }] of finalPairs.entries()) {
             if (window.__pcStop) break;
             // 시작층별 보상 비교
             const per = [];
@@ -1239,7 +1278,7 @@ function setup() {
             // 팀 고를 때 쓴 주사위(0~2번) 말고 새 주사위로 확인해야 운 좋은 팀이 부풀려지지 않음
             const VN = +q('#ug4v').value || 8;
             say(`📏 ${i + 1}번 칸 ${TK[key] || key} · 도달층 확인 (${VN}번)…`);
-            const reach = await runMany(team, key, ST(key), VN, 1000);
+            const reach = finR[fd] || await runMany(team, key, ST(key), VN, 1000);
             const goal = +(q('#ug4min').value || 0), sf = reach.fl.slice().sort((a, b) => a - b), at4 = p => sf[Math.min(sf.length - 1, Math.max(0, Math.round((sf.length - 1) * p)))];
             const chk = { n: sf.length, avg: reach.avg, lo: at4(0.1), hi: at4(0.9), goal, p: goal ? sf.filter(f => f >= goal).length / sf.length : 1, st: ST(key) };
             if (!NR) {
@@ -2860,7 +2899,6 @@ function setup() {
         <select id="rks"><option value="t">총점 순</option><option value="0">지하 순</option><option value="1">보스 순</option><option value="2">타워 순</option><option value="3">센 기술 순</option></select>
         <input id="rkq" placeholder="이름 찾기" style="flex:1 1 110px;min-width:0"></div>
       <div id="rkgod" style="border:1px solid #f0d78c;background:#fffaf0;border-radius:12px;padding:9px 11px;font-size:12px;line-height:1.6;margin-bottom:6px"><div style="display:flex;justify-content:space-between;font-size:14px"><b>👑 아르세우스 (18종 완성)</b><b style="color:#b7791f">100점 (순위 밖)</b></div>18종을 같은 색으로 다 모으고 <b>전부 5랭 100레벨</b>일 때야. 싸우는 중에 제일 유리한 타입으로 바뀌고 능력치도 +20%라, 세 항목 모두 1등을 넘어.<br>보스전 팀 피해 <b>+27.9%</b> (1등 화이트큐레무 +17.9%) · 타워 <b>117층</b> (1등 원시그란돈 88층) · 지하 혼자 <b>243층</b> (다른 강한 24종은 최고 150층)<br><span style="color:#666">팀에 한 마리만 변신할 수 있어서 지하는 혼자 보낸 값으로 비교했어. 아래 표의 아르세우스는 그 타입 한 마리만 있을 때 점수야.</span></div>
-      <details style="background:#f1f8f3;border-radius:12px;padding:8px 11px;margin-bottom:6px;font-size:12px"><summary style="font-size:13px;font-weight:700">⛏ 지하 테마별로 넣으면 좋은 타입</summary><table style="width:100%;border-collapse:collapse;margin-top:6px">${[['침수', '강철·얼음·비행', '에스퍼·고스트'], ['화산', '물·땅·풀', '불꽃·강철·독'], ['수정', '불꽃·비행·페어리', '독'], ['어둠', '강철·독·얼음', '풀·노말·고스트'], ['고대', '페어리·비행·얼음', '독·격투'], ['갱도', '얼음·바위', '풀·불꽃'], ['수풀', '불꽃·비행·강철', '고스트·땅·노말'], ['공업', '강철·땅·독', '페어리·물·벌레'], ['빙결', '얼음·물·전기', '악·고스트'], ['유골', '얼음·악·물', '고스트·에스퍼·비행'], ['아지트', '비행·불꽃·페어리', '고스트·풀·악'], ['운석', '페어리·비행·물', '독·강철']].map(([t, g, b]) => `<tr style="border-top:1px solid #dbe9df"><td style="padding:3px 6px 3px 0;font-weight:700">${t}</td><td style="color:#15803d">${g}</td><td style="color:#b91c1c">${b}</td></tr>`).join('')}</table><div style="color:#666;margin-top:5px;line-height:1.5">초록은 팀에 한 마리 있으면 더 깊이 가는 타입, 빨강은 덜 가는 타입이야. 센 포켓몬 30여 마리로 테마마다 400팀씩 돌려서, 포켓몬 자체가 센 건 빼고 타입 몫만 계산했어. 셋을 같은 타입으로 맞추지 말고 초록에서 서로 다른 타입을 섞는 게 좋아.</div></details>
       <div id="rkout" class="nospr"></div>
       <div style="font-size:11px;color:#666;margin-top:8px;line-height:1.6">게임 ${RKD.v} 전투 엔진으로 미리 돌린 결과야. 전부 <b>5랭 100레벨, 포록 없음</b>으로 똑같이 맞췄어. 이로치 도감 보너스는 안 넣었어.<br>
         <b>지하</b>: 같은 애 3마리로 1층부터, 12개 테마 평균 층 · <b>보스</b>: 센 동료 5마리에 얘를 더했을 때, 엘리트 V ${RKD.nb}종의 체력을 팀이 얼마나 더 깎는지 (수면·빙결·마비·화상·독으로 도운 몫도 들어감) · <b>타워</b>: 같은 애 6마리로 10주치 평균 층<br>
