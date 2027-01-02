@@ -320,7 +320,7 @@
       // 목표 못 넘은 팀끼리는 '이긴 판 수'를 먼저 봄 (진행도만 보면 매번 95% 깎고 지는 팀이 40% 이기는 팀보다 높게 나옴)
       // 빨리 잡기: 90% 넘게 이기는 팀끼리는 '한 번 이기는 데 걸리는 시간'이 짧은 팀을 먼저
       const fast = !useCost && !isLeague(BOSS) && !!(ROOT.querySelector('#pcrfast') || {}).checked;
-      const val = r => fast && r.t > 0 && r.w / r.n >= 0.9 ? 1.2 + 1 / (1 + r.t * r.n / r.w / 3e4) : r.w / r.n + 0.2 * r.sc;
+      const val = r => fast && r.t > 0 && r.w / r.n >= 0.9 ? 1.2 + 1 / (1 + r.t / 3e4) : r.w / r.n + 0.2 * r.sc;
       const better = (a, b) => { const A1 = okR(a), B1 = okR(b); if (A1 && B1) { const ca = costOf(a.team, tier), cb = costOf(b.team, tier); return ca < cb || (ca === cb && val(a) > val(b) + 1e-9); } if (A1 !== B1) return A1; return val(a) > val(b) + 1e-9; };
       const cmp = (a, b) => better(a, b) ? -1 : better(b, a) ? 1 : 0;
       let foes;
@@ -385,7 +385,7 @@
         let sc = 0, w = 0, ms = 0;
         let done = 0;
         for (let b = 0; b < n; b++) {
-          G.healTeam(); team.forEach(m => prep(m, tier, rankMode)); const r = fight(BOSS, tier); if (r === null) { sc = -1; break; } sc += r; if (r === 1) { w++; ms += window.__pcMs || 0; } done++;
+          G.healTeam(); team.forEach(m => prep(m, tier, rankMode)); const r = fight(BOSS, tier); if (r === null) { sc = -1; break; } sc += r; if (r === 1) w++; ms += window.__pcMs || 0; done++;  // 진 판에 쓴 시간도 셈
           // 남은 판을 다 이겨도 지금 최고를 못 넘으면 그만 (가지치기)
           if (beat != null && (fast && (w + (n - done)) / n >= 0.9 ? 0 : (w + (n - done)) / n + 0.2 * (sc + (n - done)) / n <= beat)) { cut = true; break; }
         }
@@ -551,7 +551,7 @@
       out.innerHTML = res.finals.map((r, i) => {
         const names = r.team.map((m, k) => { const o = JSON.parse(BASE.get(m.uid)); return `${nm(o.id)}${o.shiny ? '★' : ''}<span class="pcex" data-u="${m.uid}" title="이 포켓몬 빼고 다시 찾기" style="cursor:pointer;color:#c00;font-size:11px;padding:0 3px">✕</span>`; }).join(' · ');
         const pct = Math.round(r.w / r.n * 100);
-        return `<div style="border-top:1px solid #ddd;padding:6px 0"><b style="font-size:16px;color:${pct >= 80 ? '#16a34a' : pct >= 40 ? '#d97706' : '#dc2626'}">${pct}%</b> <span style="color:#666;font-size:12px">(${r.w}/${r.n}${r.t > 0 ? ` · 이길 때 약 ${(r.t / 1000).toFixed(0)}초` : ''})</span> <button data-i="${i}" class="pcuse">이 팀 넣기</button>${r.ordered ? ` <span style="font-size:11px;color:#4a6cf7">${r.moved ? '🔀 출전 순서 바꿈' : '🔀 순서 확인: 이 순서가 최선'}</span>` : ''}<br><span style="font-size:13px">${names}</span>${r.minInv ? miHtml(r.minInv) : ''}${lowLv(r.team)}</div>`;
+        return `<div style="border-top:1px solid #ddd;padding:6px 0"><b style="font-size:16px;color:${pct >= 80 ? '#16a34a' : pct >= 40 ? '#d97706' : '#dc2626'}">${pct}%</b> <span style="color:#666;font-size:12px">(${r.w}/${r.n}${r.t > 0 ? ` · 한 번 이기는 데 약 ${(r.t / 1000).toFixed(0)}초` : ''})</span> <button data-i="${i}" class="pcuse">이 팀 넣기</button>${r.ordered ? ` <span style="font-size:11px;color:#4a6cf7">${r.moved ? '🔀 출전 순서 바꿈' : '🔀 순서 확인: 이 순서가 최선'}</span>` : ''}<br><span style="font-size:13px">${names}</span>${r.minInv ? miHtml(r.minInv) : ''}${lowLv(r.team)}</div>`;
       }).join('');
       window.__pcExcl = window.__pcExcl || new Set();
       const exLine = () => { const ids = [...window.__pcExcl]; return ids.length ? `<div style="font-size:12px;margin-top:4px">🚫 뺀 포켓몬: ${ids.map(u => { const o = JSON.parse(BASE.get(u) || '{}'); return `${nm(o.id)}${o.shiny ? '★' : ''}`; }).join(', ')} <button class="pcexclr" style="font-size:11px">다시 넣기</button></div>` : `<div style="font-size:11px;color:#888;margin-top:4px">이름 옆 ✕를 누르면 그 포켓몬을 빼고 다시 찾아 (다른 조합 보기)</div>`; };
@@ -2652,8 +2652,6 @@
     w.id = 'secCR'; w.style.cssText = 'margin-top:12px;padding:8px;background:#fffbeb;border-radius:8px';
     w.innerHTML = `<b>📜 전설 포획 기록</b> <button id="crre" style="font-size:12px">새로고침</button>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;align-items:center;font-size:12px"><label><input type="checkbox" id="crraz" checked> 금색라즈 먹고 던짐 (×1.5)</label><label><input type="checkbox" id="crsh"> 이로치만</label></div>
-      <div style="background:#fef3c7;border-radius:8px;padding:8px;margin:6px 0"><b>⏱ 빨리 잡는 팀 찾기</b><div style="font-size:11px;color:#666;margin:2px 0 6px">승률 말고 잡을 때까지 걸리는 시간으로 골라. 다 이기는 팀이면 빨리 끝내는 팀이 이득이야.</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap"><select id="crt" style="flex:1 1 180px;min-width:0"></select><button id="crfr" style="font-weight:700">계산</button></div><div id="crfm" style="font-size:12px;margin-top:4px"></div><div id="crfo"></div></div>
       <div id="crout" style="font-size:13px"></div>`;
     host.appendChild(w);
     const noBonus = id => { const d = G.DEX[id] || {}; return !!d.mega || id === 493; };
@@ -2681,89 +2679,8 @@
       h += `<div style="font-size:11px;color:#666;margin-top:6px">싸워서 이기고 볼을 던진 횟수야. 진 건 안 세. 기본 포획률 ${pc(R0)}이고, 전설 레이드는 ${PT.FROM}번 넘게 던지면 던질 때마다 ${pc(PT.STEP)}씩 올라가. 돌아다니는 전설은 이 보너스가 안 붙어. 이로치 전설이랑 메가 전설은 ${pc(P1)}로 고정이고 금색라즈도 안 먹혀. 교환하거나 놓아준 애는 기록에 안 남아.</div>`;
       q('#crout').innerHTML = h;
     };
-    // ===== ⏱ 빨리 잡는 팀: 승률이 아니라 '잡을 때까지 걸리는 시간'으로 비교 =====
-    const LZ = A.LegendZones, SEC = (C.ACTION_MS || 2800) / ((C.SPEED_PACE || {})[4] || 2.5) / 1000, P1 = ((C.ELITE || {}).CHROMA || {}).CATCH || .01;
-    const zAll = [...zl(LZ.ZONES), ...zl(LZ.ROAM_ZONES), ...zl(LZ.MEGA_ZONES)].filter((z, i, a) => z && !z.wb && a.findIndex(y => y && y.id === z.id) === i);
-    const targets = () => { const o = [], T = f => { try { return f(); } catch (e) { return null; } };
-      for (const z of zAll) {
-        const st0 = T(() => LZ.state(z)), foe = T(() => LZ.foe(z)) || z.id, ef = T(() => LZ.eliteFoe(z)) || foe, e = (S.elite || {})[z.id] || {};
-        if (!z.mega && !z.roam && (st0 === 'open' || st0 === 'closed')) o.push({ B: z.id, t: 0, foe, n: (S.legTries || {})[foe] || 0, name: nm(foe) });
-        if (z.mega && !(e.mc && e.mc.caught)) o.push({ B: z.id, t: 7, foe: ef, n: (e.mc && e.mc.tries) || 0, name: nm(ef) });
-        if (T(() => LZ.chromaStage(z.id)) === 2) o.push({ B: z.id, t: 6, foe: ef, n: ((T(() => LZ.cxOf(z.id, ef)) || {}).tries) || 0, name: '✨ ' + nm(ef) });
-      }
-      return o; };
-    // 몇 번 더 이겨야 잡나 (기대값)
-    const throwsLeft = (x, mult) => { if (x.t) return 1 / P1; let f = 1, s = 0; for (let i = 0; i < 20000 && f > 1e-6; i++) { s += f; f *= 1 - Math.min(CAP * mult, (R0 + Math.max(0, x.n + i - PT.FROM + 1) * PT.STEP) * mult); } return s; };
-    const st = new Proxy({}, { get: (_, k) => A.Adventure.state[k], set: (_, k, v) => { A.Adventure.state[k] = v; return true; }, has: (_, k) => k in A.Adventure.state, deleteProperty: (_, k) => delete A.Adventure.state[k] });  // 다른 지방으로 들어가면 게임이 상태를 새 객체로 바꿔서, 늘 지금 것을 보게 함
-    // 한 판: 들어가서 보스를 이기거나 질 때까지 행동 수 (가는 길 야생 포함)
-    const one = (x, uids) => {
-      const zk = 'zone:' + x.B, z = LZ.get(x.B), kw = {}, room = G.hasRoom, keep = { ev: (S.eventTeams = S.eventTeams || {})[zk], road: S.road, team: S.team, el: JSON.stringify((S.elite || {})[x.B] ?? null), lt: JSON.stringify(S.legTries || {}), dx: JSON.stringify((S.dex || {})[x.foe] ?? null), n: S.mons.length };
-      if (z) for (const k of ['when', 'moon']) if (k in z) { kw[k] = z[k]; delete z[k]; }
-      try {
-        st.zone = null; st.battle = null; st.league = null; S.eventTeams[zk] = uids.slice(); S.road = null; S.team = uids.slice(); G.hasRoom = () => false;
-        if (!A.Adventure.startZone(x.B, x.t || undefined)) return null;
-        let boss = false, bs = false, drop = false;
-        for (let i = 1; i < 6000; i++) {
-          const ev = A.Adventure.step() || [];
-          if (st.battle && st.battle.kind === 'static') boss = true;
-          if (st.battle && st.battle.kind === 'static' && !bs) { bs = true; const al = st.battle.allies || []; if (uids.some(u => !al.includes(u) && (G.getMon(u) || {}).hp !== 0)) drop = true; }
-          for (const e of ev) { if (e.type === 'defeat' || (e.type === 'fled' && boss)) return { w: 0, s: i, drop }; if (e.type === 'victory' && boss) return { w: 1, s: i, drop }; }
-        }
-        return { w: 0, s: 6000, drop };
-      } finally {
-        G.hasRoom = room; if (z) Object.assign(z, kw); st.zone = null; st.battle = null;
-        if (keep.ev === undefined) delete S.eventTeams[zk]; else S.eventTeams[zk] = keep.ev;
-        S.road = keep.road; S.team = keep.team; if (S.mons.length > keep.n) S.mons.length = keep.n; if (S.dex) { const d = JSON.parse(keep.dx); if (d === null) delete S.dex[x.foe]; else S.dex[x.foe] = d; } S.legTries = JSON.parse(keep.lt); if (S.elite) { const e = JSON.parse(keep.el); if (e === null) delete S.elite[x.B]; else S.elite[x.B] = e; }
-      }
-    };
-    const full = m => { const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m)); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); if (m.level < 100) { m.level = 100; m.xp = 0; } };
-    const back = m => { const o = JSON.parse(BASE.get(m.uid) || JSON.stringify(m)); for (const k of Object.keys(m)) delete m[k]; Object.assign(m, o); };
-    const hm = s => !isFinite(s) ? '못 잡음' : s < 3600 ? Math.round(s / 60) + '분' : s < 172800 ? (s / 3600).toFixed(1) + '시간' : (s / 86400).toFixed(1) + '일';
-    let going = false;
-    const fill = () => { const L = targets(), sel = q('#crt'), v = sel.value; sel.innerHTML = L.map(x => `<option value="${x.B}|${x.t}">${x.name}${x.t === 7 ? ' (메가 포획)' : x.t === 6 ? ' 이로치 포획' : ''}${x.n ? ' · ' + x.n + '번 던짐' : ''}</option>`).join('') || '<option value="">지금 도전할 수 있는 전설이 없어</option>'; if ([...sel.options].some(o => o.value === v)) sel.value = v; return L; };
-    const runFast = async () => {
-      if (going) return; const x = targets().find(y => y.B + '|' + y.t === q('#crt').value); if (!x) return;
-      going = true; window.__pcStop = false; const msg = q('#crfm'), out = q('#crfo'), used = new Set(); out.innerHTML = ''; let last = Date.now();
-      const tick = async s => { if (window.__pcStop) throw 'stop'; if (Date.now() - last > 60) { msg.textContent = s; await new Promise(r => setTimeout(r, 0)); last = Date.now(); } };
-      try {
-        const best = new Map(); for (const m of own) { if (!inBox(m) || (window.__pcExcl && window.__pcExcl.has(m.uid))) continue; const k = (m.rank || 0) * 1000 + (m.shiny ? 500 : 0) + (m.level || 0), c = best.get(m.id); if (!c || k > c.k) best.set(m.id, { m, k }); }
-        const sc = []; for (const { m } of best.values()) { full(m); used.add(m); let v = 0; try { v = A.Adventure.counterValue(m, { id: x.foe, level: 100, boss: true }) || 0; } catch (e) {} const a = G.statsOf(m); let d = 0; try { d = Math.max(a.atk, a.spa); } catch (e) {} sc.push({ m, v, d }); }
-        sc.sort((a, b) => b.v - a.v); const pool = sc.slice(0, 24).map(y => y.m); sc.slice(24).filter(y => (y.m.rank || 0) >= 5).slice(0, 6).forEach(y => pool.push(y.m));
-        const legend = m => { const d = G.DEX[m.id] || {}; return !!(d.legendary || d.mythical); }, mega = m => !!(G.DEX[m.id] || {}).mega;
-        const okT = t => t.filter(mega).length <= 1 && (!x.t || t.filter(legend).length <= 1) && apartOk(t);
-        const mem = new Map(), kk = t => t.map(m => m.uid).sort().join();
-        const test = async (t, n, s) => { const k = kk(t); let r = mem.get(k); if (!r) mem.set(k, r = { t, n: 0, w: 0, s: 0 }); while (r.n < n && !r.bad) { const o = one(x, t.map(m => m.uid)); if (!o) throw '이 전설은 지금 시작이 안 돼 (게임에서 아직 안 열렸을 수 있어)'; if (o.drop) { r.bad = 1; break; } r.n++; r.w += o.w; r.s += o.s; await tick(s); } return r; };
-        // 이긴 한 판당 드는 행동 수 — 진 판에 버린 시간도 포함
-        const J = r => r.bad ? 1e12 : (r.s + (r.w ? 0 : 1e6)) / Math.max(r.w, .3);
-        const seeds = []; { const t = []; for (const m of pool) if (t.length < 6 && okT([...t, m])) t.push(m); seeds.push(t); }
-        { const t = []; for (const y of [...sc.slice(0, 40)].sort((a, b) => b.d * Math.max(.2, b.v) - a.d * Math.max(.2, a.v))) if (t.length < 6 && okT([...t, y.m])) t.push(y.m); if (t.length === 6 && kk(t) !== kk(seeds[0])) seeds.push(t); }
-        let mine = ((S.eventTeams || {})['zone:' + x.B] || S.team || []).map(u => S.mons.find(m => m.uid === u)).filter(Boolean); mine.forEach(m => { full(m); used.add(m); });
-        if (mine.length === 6 && okT(mine)) seeds.push(mine);
-        if (!seeds[0] || seeds[0].length < 6) throw '6마리를 못 채웠어';
-        for (let si = 0; si < seeds.length; si++) {
-          let cur = await test(seeds[si], 16, '시작 팀 확인 중…');
-          for (let pass = 0; pass < 3; pass++) {
-            let moved = false;
-            for (let i = 0; i < 6; i++) {
-              const c = []; for (const m of pool) { if (cur.t.includes(m)) continue; const t = cur.t.map((y, j) => j === i ? m : y); if (okT(t)) c.push(await test(t, 4, `팀 바꿔 보는 중 ${si + 1}/${seeds.length} · ${pass + 1}번째 · ${i + 1}/6 · 지금 ${(cur.s / Math.max(cur.w, 1) * SEC).toFixed(0)}초`)); }
-              c.sort((a, b) => J(a) - J(b)); const top = []; for (const r of c.slice(0, 4)) top.push(await test(r.t, 16, '좋은 팀 확인 중…')); top.sort((a, b) => J(a) - J(b));
-              if (top[0] && J(top[0]) < J(cur) * .985) { cur = top[0]; moved = true; }
-            }
-            if (!moved) break;
-          }
-        }
-        // 마지막: 상위 팀을 새로 많이 돌려서 다시 줄 세움 (운 좋았던 팀 거르기)
-        const fin = [...mem.values()].filter(r => r.n >= 16 && !r.bad).sort((a, b) => J(a) - J(b)).slice(0, 6).map(r => r.t); if (mine.length === 6 && okT(mine) && !fin.some(t => kk(t) === kk(mine))) fin.push(mine);
-        const res = []; for (const t of fin) { mem.delete(kk(t)); const r = await test(t, 80, `마지막 확인 ${res.length + 1}/${fin.length}`); if (!r.bad) res.push(r); } res.sort((a, b) => J(a) - J(b));
-        const mult = q('#crraz').checked ? 1.5 : 1, th = throwsLeft(x, mult), sec = r => r.w ? r.s / r.w * SEC : Infinity, isMine = r => mine.length === 6 && kk(r.t) === kk(mine), show = [...res.slice(0, 3), ...res.slice(3).filter(isMine)];
-        out.innerHTML = `<div style="margin:6px 0">이긴 판 기준 앞으로 평균 <b>${Math.round(th)}번</b> 던지면 잡혀${x.t ? ' (포획률 1% 고정, 금색라즈 안 먹힘)' : ` (지금 ${pc(Math.min(CAP * mult, (R0 + Math.max(0, x.n - PT.FROM + 1) * PT.STEP) * mult))})`}</div>` + show.map((r, i) => `<div style="background:#fff;border:1px solid ${i ? '#e5e7eb' : '#f59e0b'};border-radius:8px;padding:8px;margin:6px 0"><b>${i < 3 ? (i + 1) + '위' : '비교'}${isMine(r) ? ' · 지금 쓰는 팀' : ''}</b> · 잡을 때까지 약 <b>${hm(sec(r) * th)}</b><div style="font-size:12px;color:#666">한 번 이기는 데 ${isFinite(sec(r)) ? sec(r).toFixed(0) + '초' : '-'} · 승률 ${(r.w / r.n * 100).toFixed(0)}% (${r.n}판)</div><div style="margin-top:4px">${r.t.map(m => nm(m.id) + (m.shiny ? '★' : '') + ' R' + (m.rank || 0)).join(' · ')}</div></div>`).join('') + `<div style="font-size:11px;color:#666">전부 100레벨로 치고 계산. 시간은 게임 빠른 속도에서 행동 하나에 ${SEC.toFixed(2)}초로 잡은 거라 연출·이동 시간만큼 실제는 더 걸려. 팀끼리 비교하는 용도로 봐줘.</div>`;
-        msg.textContent = res.length ? '✅ 완료' : '❌ 게임 규칙에 맞는 팀을 못 찾았어';
-      } catch (e) { msg.textContent = e === 'stop' ? '⏹ 중지함' : '❌ ' + String(e).slice(0, 80); }
-      finally { used.forEach(back); going = false; }
-    };
-    q('#crfr').onclick = runFast;
-    try { fill(); } catch (e) {}
-    q('#crre').onclick = () => { run(); fill(); }; q('#crraz').onchange = run; q('#crsh').onchange = run;
+    const P1 = ((C.ELITE || {}).CHROMA || {}).CATCH || .01;
+    q('#crre').onclick = run; q('#crraz').onchange = run; q('#crsh').onchange = run;
     try { run(); } catch (e) { q('#crout').textContent = '❌ ' + String(e).slice(0, 80); }
   })();
   // ===== 🏇 쩔러 비교 — 게임의 '자리 비운 동안' 계산을 후보마다 똑같은 조건으로 돌림 =====
