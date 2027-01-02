@@ -118,13 +118,15 @@
   const GUESTS = [];
   // 🤝 실제 친구들이 빌려주는 포켓몬: 게임이 이 브라우저에 저장해 둔 친구 목록에서 읽음 (읽기만 함)
   const FRIENDS = [];
+  // 우정 단계별 지하 보상 보너스 (돈·조각·도구만, 원석은 그대로): 게임 설정값 그대로
+  const frBonus = f => { try { const C = A.CONFIG.FRIENDS, p = +A.FriendLend.total(f) || 0, l = C.LEVELS.filter(x => p >= x).length; return l ? C.LOOT[l - 1] || 0 : 0; } catch (e) { return 0; } };
   const loadFriends = () => {
     FRIENDS.length = 0; let L = null, at = 0;
     try { const j = JSON.parse(localStorage.getItem('pokecatch-cloud-friends')); L = j && j.friends; at = (j && j.at) || 0; } catch (e) {}
     for (const f of Array.isArray(L) ? L : []) for (const m of Array.isArray(f.lend) ? f.lend : []) {
       const d = m && G.DEX[m.id]; if (!d || !m.u || d.legendary || d.mythical) continue;
       const g = { uid: 'pcguest-f:' + f.uid + ':' + m.u, id: m.id, level: Math.max(1, Math.min(100, m.level || 1)), xp: 0, shiny: !!m.shiny, rank: m.rank || 0, reg: 'kanto', caughtAt: 1, frName: f.name || '친구', frKey: 'f:' + f.uid + ':' + m.u };
-      if (m.sb) g.sb = m.sb; if (m.taste) g.taste = m.taste;
+      if (m.sb) g.sb = m.sb; if (m.taste) g.taste = m.taste; g.frB = frBonus(f);
       const same = own.find(x => x.id === m.id); if (same && same.reg) g.reg = same.reg;
       FRIENDS.push(g); BASE.set(g.uid, JSON.stringify(g)); byLabel.set(label(g), g);
     }
@@ -1014,7 +1016,7 @@
           // 게임 규칙: 친구 한 명한테서 하루 3마리까지, 그 지방 리그를 깨야 빌릴 수 있음
           const pidOf = k => String(k).split(':').slice(0, 2).join(':'); for (const k of Object.keys(sentF)) if (k.startsWith('f:')) perF[pidOf(k)] = (perF[pidOf(k)] || 0) + 1;
           const regOk = id => { try { const F2 = A.FORMS, b = F2 && F2.isMega && F2.isMega(id) ? F2.baseOf(id) : id, r = G.regionOfDex(b); return !!r && G.regionDone(r); } catch (e) { return true; } };
-          for (const g of FRIENDS.slice().sort((a, b) => (b.rank || 0) - (a.rank || 0) || (b.taste ? 1 : 0) - (a.taste ? 1 : 0) || b.level - a.level)) { if (sentF[g.frKey] || sentF[g.uid] || skip[g.uid] || !regOk(g.id) || (perF[pidOf(g.frKey)] || 0) >= 3 || (per[g.id] || 0) >= 2) continue; perF[pidOf(g.frKey)] = (perF[pidOf(g.frKey)] || 0) + 1; if ((per[g.id] = (per[g.id] || 0) + 1) > 2) continue; best.set(g.uid, { m: g, k: 0 }); }
+          for (const g of FRIENDS.slice().sort((a, b) => (b.rank || 0) - (a.rank || 0) || (b.frB || 0) - (a.frB || 0) || (b.taste ? 1 : 0) - (a.taste ? 1 : 0) || b.level - a.level)) { if (sentF[g.frKey] || sentF[g.uid] || skip[g.uid] || !regOk(g.id) || (perF[pidOf(g.frKey)] || 0) >= 3 || (per[g.id] || 0) >= 2) continue; perF[pidOf(g.frKey)] = (perF[pidOf(g.frKey)] || 0) + 1; if ((per[g.id] = (per[g.id] || 0) + 1) > 2) continue; best.set(g.uid, { m: g, k: 0 }); }
           frTxt = inf.n ? `🤝 친구 ${inf.people}명의 포켓몬 ${inf.n}마리 중 지금 빌릴 수 있는 ${[...best.values()].filter(x => x.m.frKey).length}마리까지 넣어서 골랐어${inf.at ? ` (목록: ${hhmm(inf.at)} 기준)` : ''}` : '🤝 친구 목록이 이 브라우저에 없어서 내 포켓몬만으로 짰어 (게임을 한 번 켜면 생겨)';
         }
         const cands = [...best.values()].map(x => x.m);
@@ -1034,9 +1036,10 @@
           const caches = {}, pools = {};
           // 실제로 보낼 시작층으로 계산 (보통 100층 시작 · 그 팀이 200층도 못 가면 1층)
           const stK = {}; const ST = key => stK[key] || 100;
-          const evK = async (key, t) => { const c = caches[key]; const k = t.map(m => m.uid).sort().join(','); if (c.has(k)) return c.get(k); const r = await runMany(t, key, ST(key), 3); const v = { t: t.slice(), avg: r.avg }; c.set(k, v); evals++; return v; };
+          const frAdd = t => t.reduce((a, m) => Math.max(a, m.frB || 0), 0) * 100;  // 친구 보너스 1%는 약 1층 값어치로 침 (1층 더 가면 보상이 0.45%쯤 늘지만, 원석에는 보너스가 안 붙어서 절반으로)
+          const evK = async (key, t) => { const c = caches[key]; const k = t.map(m => m.uid).sort().join(','); if (c.has(k)) return c.get(k); const r = await runMany(t, key, ST(key), 3); const v = { t: t.slice(), avg: r.avg + frAdd(t) }; c.set(k, v); evals++; return v; };
           // 3번만 돌리면 운 좋은 팀이 뽑히기 쉬워서, 이긴 것 같을 때는 새 주사위로 더 돌려 다시 겨룸
-          const deepK = async (key, v) => { if (v.deep == null) { const r = await runMany(v.t, key, ST(key), 9, 100); v.deep = (v.avg * 3 + r.avg * 9) / 12; } return v.deep; };
+          const deepK = async (key, v) => { if (v.deep == null) { const r = await runMany(v.t, key, ST(key), 9, 100); v.deep = (v.avg * 3 + (r.avg + frAdd(v.t)) * 9) / 12; } return v.deep; };
           const beats = async (key, r, cur) => { if (!(r.avg > cur.avg)) return false; return await deepK(key, r) > await deepK(key, cur); };
           for (const { key, i } of TH) {
             if (window.__pcStop) break;
@@ -2769,23 +2772,36 @@
       ['sweet', '🍬 이상한사탕', v => `${d1(24 / v)}개`, '하루에 가져오는 개수'],
       ['candy', '🍭 경험사탕', (v, r) => `${SZ[(U.candy.size || [])[r]] || ''} ${d1(1440 / v)}개`, '하루에 가져오는 개수'],
       ['geode', '💎 원석', v => `${d1(24 / v)}개`, '하루에 가져오는 개수'],
-      ['find', '🫐 아무 열매', v => `${d1(1440 / v)}개`, '하루에 가져오는 알 열매 개수'],
+      ['find', '🫐 아무 열매', (v, r) => `${d1(1440 / v)}개${(U.find.shiny || [])[r] ? `<br>루베 ${d1(1440 / v * U.find.shiny[r] / 100)}개` : ''}`, '하루에 가져오는 알 열매 개수'],
       ['xp', '📈 맡긴 애들 경험치', pc, '늘어나는 양'],
       ['typexp', '📈 타입별 경험치', pc, '정해진 타입만 늘어나'],
-      ['juice', '🥤 열매 효과', pc, '열매를 먹일 때 늘어나는 양'],
+      ['juice', '🥤 열매 효과', pc, `열매를 먹일 때 늘어나는 양. ${U.juice ? `${U.juice.every}분마다 1번분, 최대 ${U.juice.max}번 모아 둠` : ''}`],
       ['eggs', '✨ 이로치 메타몽', v => `×${v}`, '이로치 알 확률. 색이 다른 메타몽만 돼'],
       ['hatch', '🥚 부화 시간', (v, r) => `${tm(v)}${U.hatch.two ? `<br>쌍둥이 ${U.hatch.two[r]}%` : ''}`, '부화 시간이랑 쌍둥이 확률'],
       ['level', '🐣 아기 레벨', v => `Lv.${v}`, '알에서 나올 때 레벨'],
     ].filter(k => U[k[0]] && Array.isArray(U[k[0]].v));
     const w = document.createElement('div'); w.id = 'secHP';
     const mine = ids => { const L = own().filter(m => ids.includes(m.id)).sort((a, b) => (b.rank || 0) - (a.rank || 0) || b.level - a.level)[0]; return L; };
-    const th = '<tr style="color:#666;font-size:11px"><th style="text-align:left">도우미</th>' + [0, 1, 2, 3, 4, 5].map(r => `<th>${r}랭</th>`).join('') + '</tr>';
+    const th = '<tr style="color:#666;font-size:11px"><th style="text-align:left">도우미</th>' + [0, 1, 2, 3, 4, 5, 6].map(r => `<th${r === 6 ? ' style="color:#c2410c"' : ''}>${r}랭</th>`).join('') + '</tr>';
     const draw = () => {
-      const row = (t, sub, v, f, m, r0) => `<tr style="border-top:1px solid #eee"><td style="padding:4px 6px 4px 0;text-align:left"><b>${t}</b><div style="font-size:11px;color:#666">${sub}</div></td>${[0, 1, 2, 3, 4, 5].map(r => `<td style="padding:4px 3px;text-align:center;${m && r === r0 ? 'background:#e9fbe9;font-weight:700' : ''}">${f(v[r], r)}</td>`).join('')}</tr>`;
+      const row = (t, sub, v, f, m, r0) => `<tr style="border-top:1px solid #eee"><td style="padding:4px 6px 4px 0;text-align:left;min-width:108px;word-break:keep-all"><b>${t}</b><div style="font-size:11px;color:#666">${sub}</div></td>${[0, 1, 2, 3, 4, 5, 6].map(r => `<td style="padding:4px 4px;text-align:center;white-space:nowrap;${m && r === r0 ? 'background:#e9fbe9;font-weight:700' : ''}">${v[r] == null ? '-' : f(v[r], r)}</td>`).join('')}</tr>`;
       const cell = k => { const u = U[k[0]], m = k[0] === 'eggs' ? own().filter(x => u.mons.includes(x.id) && x.shiny).sort((a, b) => (b.rank || 0) - (a.rank || 0))[0] : mine(u.mons), r0 = m ? Math.min(5, m.rank || 0) : 0; return row(k[1], `${k[3]} · ${m ? `<b style="color:#15803d">${nmH(m.id)}${m.shiny ? '★' : ''} ${r0}랭</b>` : '없음'}`, u.v, k[2], m, r0); };
       let se = '';
       if (U.seek && U.seek.of) { const by = {}; for (const [id, b] of Object.entries(U.seek.of)) (by[b] = by[b] || []).push(+id); se = Object.entries(by).map(([b, ids]) => { const v = U.seek.v[b]; if (!v) return ''; const m = mine(ids), r0 = m ? Math.min(5, m.rank || 0) : 0; let n = ''; try { n = A.UI.itemName(b); } catch (e) {} return row(IT[b] || n || b, ids.map(nmH).join(', ') + (m ? ` · <b style="color:#15803d">${nmH(m.id)}${m.shiny ? '★' : ''} ${r0}랭</b>` : ' · 없음'), v, x => `${d1(1440 / x)}개`, m, r0); }).join(''); }
-      q('#hpout').innerHTML = `<table style="border-collapse:collapse;width:100%;font-size:12px">${th}${K.map(cell).join('')}</table>${se ? `<details style="margin-top:8px"><summary style="font-size:13px;font-weight:700">🫐 열매별로 찾아오는 애들 (하루 개수)</summary><table style="border-collapse:collapse;width:100%;font-size:12px">${th}${se}</table></details>` : ''}`;
+      // 💎 원석 등급: 처음 두 번은 랭크별 확률, 그다음은 정해진 확률로 한 단계씩 올라감 (게임 계산식 그대로)
+      let ge = ''; if (U.geode && U.geode.up) { const MX = (() => { try { return A.Mega && A.Mega.open && A.Mega.open() ? 4 : 3; } catch (e) { return 3; } })(), GNm = ['흔함', '조금 드묾', '드묾', '전설', '지존'], dist = r => { const c = [U.geode.up[r], U.geode.up[r], ...U.geode.top]; return [0, 1, 2, 3, 4].map(t => t > MX ? 0 : c.slice(0, t).reduce((a, b) => a * b, 1) * (t < MX ? 1 - c[t] : 1)); };
+        const two = x => x >= 10 ? Math.round(x) : x >= 0.1 ? Math.round(x * 10) / 10 : Math.round(x * 100) / 100;
+        ge = `<details style="margin-top:8px"><summary style="font-size:13px;font-weight:700">💎 원석 등급별 (하루 평균)</summary><table style="border-collapse:collapse;width:100%;font-size:12px">${th}${GNm.slice(0, MX + 1).map((g, t) => `<tr style="border-top:1px solid #eee"><td style="padding:4px 6px 4px 0"><b>${g}</b></td>${[0, 1, 2, 3, 4, 5, 6].map(r => `<td style="text-align:center">${U.geode.v[r] ? two(24 / U.geode.v[r] * dist(r)[t]) : '-'}</td>`).join('')}</tr>`).join('')}</table></details>`; }
+      // ✨ 환상 포켓몬 도우미: 랭크가 아니라 짝으로 효과가 정해짐
+      const bn = ['오랭열매', '복슝열매', '자뭉열매', '루베열매'], MY = [
+        ['lift', '비크티니', '같이 둔 도우미의 랭크를 1 올려 줘. 5랭이랑 두면 위 표의 <b style="color:#c2410c">6랭</b> 칸이 돼'],
+        ['copy', '뮤', '같이 둔 도우미를 한 번 더 해. 돈·사탕·원석·열매·경험치 도우미만 2배가 되고, 알 도우미(메타몽·부화·아기 레벨)랑은 안 돼'],
+        ['polish', '디안시', '가져오는 원석 등급을 1단계 올려 줘 (드묾까지만). 원석 도우미랑만 같이 둘 수 있어'],
+        ['spare', '쉐이미', U.spare ? `가진 열매를 알아서 먹여서 알을 빨리 낳게 해. 0랭 ${tm(U.spare.v[0])}마다 → 5랭 ${tm(U.spare.v[5])}마다, 5랭은 ${bn.slice(0, U.spare.gives[5]).join('·')}까지 써${U.spare.gives.findIndex(x => x >= 4) >= 0 ? ` (${U.spare.gives.findIndex(x => x >= 4)}랭부터는 루베열매도 먹여 버리니까 아낄 거면 조심)` : ''}` : ''],
+        ['away', '세레비', U.away ? `게임을 꺼 놔도 경험치가 쌓이는 시간이 ${Math.round((C.OFFLINE_MS || 0) / 36e5)}시간 → ${Math.round((C.OFFLINE_MS || 0) / 36e5) + U.away.v}시간으로 늘어. 계속 켜 두면 효과 없음` : '']].filter(x => U[x[0]] && x[2]);
+      const my = MY.length ? `<div style="margin-top:10px;font-size:13px;font-weight:700">✨ 환상 포켓몬 도우미</div>${MY.map(([k, n, t]) => { const m = mine(U[k].mons); return `<div style="border-top:1px solid #eee;padding:5px 0;font-size:12px"><b>${n}</b> ${m ? `<b style="color:#15803d">${m.shiny ? '★' : ''} ${m.rank || 0}랭 있음</b>` : '<span style="color:#888">없음</span>'}<br>${t}</div>`; }).join('')}` : '';
+      const duo = `<div style="margin-top:8px;padding:7px 10px;background:#f1f8f3;border-radius:10px;font-size:12px;line-height:1.6"><b>두 칸에 같은 일을 시키면?</b> 돈·사탕·원석·열매·경험치 도우미는 서로 다른 애 둘을 두면 <b>둘 다 따로</b> 일해서 더해져. 알 도우미랑 열매 효과는 같은 효과를 두 번 못 둬.</div>`;
+      q('#hpout').innerHTML = `<table style="border-collapse:collapse;width:100%;font-size:12px">${th}${K.map(cell).join('')}</table>${se ? `<details style="margin-top:8px"><summary style="font-size:13px;font-weight:700">🫐 열매별로 찾아오는 애들 (하루 개수)</summary><table style="border-collapse:collapse;width:100%;font-size:12px">${th}${se}</table></details>` : ''}${ge}${my}${duo}`;
     };
     w.innerHTML = `<b>🏡 키우미집 도우미</b> <span style="font-size:11px;color:#666">초록 칸이 네가 가진 애 중 제일 높은 랭크야</span><div id="hpout" style="margin-top:6px;overflow-x:auto"></div><div style="font-size:11px;color:#666;margin-top:4px">게임에 들어 있는 표를 하루치로 바꾼 거야. 메가진화한 애는 도우미로 못 써.${C.SUPPORTS.eggs && C.SUPPORTS.eggs.hold ? ` 알에 영향 주는 도우미는 넣고 ${C.SUPPORTS.eggs.hold}시간 동안 못 빼.` : ''}</div>`;
     host.appendChild(w); try { draw(); } catch (e) { q('#hpout').textContent = '❌ ' + String(e).slice(0, 80); }
