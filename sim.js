@@ -154,7 +154,7 @@
   </div>
   <datalist id="pcdl"></datalist>
   ${[0, 1, 2, 3, 4, 5].map(i => `<div style="display:flex;flex-wrap:wrap;gap:4px;margin:4px 0"><input class="pcm" list="pcdl" placeholder="${i + 1}번 (이름 입력해서 검색)" style="flex:1 1 100%;font-size:14px;min-width:0">${sel(rankOpts, 'pcr')}${sel(tasteOpts, 'pct')}<label title="추천할 때 고정" style="font-size:12px"><input type="checkbox" class="pcpin">📌</label></div>`).join('')}
-  <div style="margin:6px 0;padding:8px;background:#f1f4ff;border-radius:8px"><b>자동 추천</b> <select id="pcrmode" style="font-size:12px"><option value="tier">앞으로 키울 걸 가정</option><option value="cur">지금 상태 그대로</option></select> <select id="pcrtgt" style="font-size:12px" title="이 승률만 넘으면 투자가 제일 적은 팀을 골라"><option value="0.1" selected>목표 10%↑</option><option value="0.3">30%↑</option><option value="0.5">50%↑</option><option value="0.7">70%↑</option><option value="0.9">90%↑</option></select> <select id="pcrq" style="font-size:12px"><option value="6">빠르게</option><option value="10" selected>보통</option><option value="16">꼼꼼히</option></select> <button id="pcrec">추천 찾기</button><div style="font-size:11px;color:#666"><span id="pcrmodehelp">앞으로 키울 걸 가정: 랭크를 단계까지 올리고 Lv100, 포켓블록 안 먹인 포켓몬은 최대(+20%)로 먹였다고 치고 계산해 · 목표 승률만 넘으면 투자(주얼→포켓블록)가 제일 적은 팀을 골라</span><br>📌 팀 칸 옆 핀을 체크하면 그 포켓몬은 고정하고 나머지 자리만 찾아 · 전설 1·메가 1 규칙 적용</div><div id="pcrecmsg" style="font-size:12px"></div><div id="pcrecout"></div></div>
+  <div style="margin:6px 0;padding:8px;background:#f1f4ff;border-radius:8px"><b>자동 추천</b> <select id="pcrmode" style="font-size:12px"><option value="tier">앞으로 키울 걸 가정</option><option value="cur">지금 상태 그대로</option></select> <select id="pcrtgt" style="font-size:12px" title="이 승률만 넘으면 투자가 제일 적은 팀을 골라"><option value="0.1" selected>목표 10%↑</option><option value="0.3">30%↑</option><option value="0.5">50%↑</option><option value="0.7">70%↑</option><option value="0.9">90%↑</option></select> <select id="pcrq" style="font-size:12px"><option value="6">빠르게</option><option value="10" selected>보통</option><option value="16">꼼꼼히</option></select> <label style="font-size:12px" title="'지금 상태 그대로'일 때만: 90% 넘게 이기는 팀 중에서 제일 빨리 이기는 팀을 골라"><input type="checkbox" id="pcrfast">빨리 잡기</label> <button id="pcrec">추천 찾기</button><div style="font-size:11px;color:#666"><span id="pcrmodehelp">앞으로 키울 걸 가정: 랭크를 단계까지 올리고 Lv100, 포켓블록 안 먹인 포켓몬은 최대(+20%)로 먹였다고 치고 계산해 · 목표 승률만 넘으면 투자(주얼→포켓블록)가 제일 적은 팀을 골라</span><br>📌 팀 칸 옆 핀을 체크하면 그 포켓몬은 고정하고 나머지 자리만 찾아 · 전설 1·메가 1 규칙 적용</div><div id="pcrecmsg" style="font-size:12px"></div><div id="pcrecout"></div></div>
   <div style="margin:8px 0"><button id="pcrun" style="background:#4a6cf7;color:#fff;border:0;border-radius:6px;padding:6px 16px;font-size:14px;cursor:pointer">시뮬 돌리기</button> <span id="pcprog"></span></div>
   <div id="pcres"></div>`;
   const $ = s => box.querySelector(s), $$ = s => [...box.querySelectorAll(s)];
@@ -241,7 +241,8 @@
       if (!chk && st.battle && st.battle.allies) { chk = true; try { const al = st.battle.allies; window.__pcDrop = window.__pcDrop || {}; uids.filter(u => !al.includes(u)).forEach(u => { window.__pcDrop[u] = 1; }); } catch (e) {} }
       for (const e of (A.Adventure.step() || [])) {
         if (window.__pcEv) window.__pcEv(e);
-        if (e.type === 'meter') { const d = (e.rows || []).reduce((a, r) => a + (r.dealt || 0), 0); frac = e.bossHp ? Math.min(1, d / e.bossHp) : 0; }
+        if (e.type === 'meter') { window.__pcMs = (i + 1) * 1120;  // 빨리감기 기준 한 동작 1.12초
+           const d = (e.rows || []).reduce((a, r) => a + (r.dealt || 0), 0); frac = e.bossHp ? Math.min(1, d / e.bossHp) : 0; }
         if (e.type === 'fled') return frac * 0.9;
         if (e.type === 'victory') return 1;
       }
@@ -317,7 +318,9 @@
       // 짧은 판수(6~16판)에서 운으로 목표를 넘은 팀을 통과로 치지 않게, NC판 이상 돌린 결과로만 '목표 넘음' 인정
       const okR = r => useCost && !r.cut && r.n >= NC && r.w / r.n >= tgt - 1e-9;
       // 목표 못 넘은 팀끼리는 '이긴 판 수'를 먼저 봄 (진행도만 보면 매번 95% 깎고 지는 팀이 40% 이기는 팀보다 높게 나옴)
-      const val = r => r.w / r.n + 0.2 * r.sc;
+      // 빨리 잡기: 90% 넘게 이기는 팀끼리는 '한 번 이기는 데 걸리는 시간'이 짧은 팀을 먼저
+      const fast = !useCost && !isLeague(BOSS) && !!(ROOT.querySelector('#pcrfast') || {}).checked;
+      const val = r => fast && r.t > 0 && r.w / r.n >= 0.9 ? 1.2 + 1 / (1 + r.t * r.n / r.w / 3e4) : r.w / r.n + 0.2 * r.sc;
       const better = (a, b) => { const A1 = okR(a), B1 = okR(b); if (A1 && B1) { const ca = costOf(a.team, tier), cb = costOf(b.team, tier); return ca < cb || (ca === cb && val(a) > val(b) + 1e-9); } if (A1 !== B1) return A1; return val(a) > val(b) + 1e-9; };
       const cmp = (a, b) => better(a, b) ? -1 : better(b, a) ? 1 : 0;
       let foes;
@@ -379,15 +382,15 @@
         let cut = false;
         team.forEach(m => prep(m, tier, rankMode));
         S.team = team.map(m => m.uid);
-        let sc = 0, w = 0;
+        let sc = 0, w = 0, ms = 0;
         let done = 0;
         for (let b = 0; b < n; b++) {
-          G.healTeam(); team.forEach(m => prep(m, tier, rankMode)); const r = fight(BOSS, tier); if (r === null) { sc = -1; break; } sc += r; if (r === 1) w++; done++;
+          G.healTeam(); team.forEach(m => prep(m, tier, rankMode)); const r = fight(BOSS, tier); if (r === null) { sc = -1; break; } sc += r; if (r === 1) { w++; ms += window.__pcMs || 0; } done++;
           // 남은 판을 다 이겨도 지금 최고를 못 넘으면 그만 (가지치기)
-          if (beat != null && (w + (n - done)) / n + 0.2 * (sc + (n - done)) / n <= beat) { cut = true; break; }
+          if (beat != null && (fast && (w + (n - done)) / n >= 0.9 ? 0 : (w + (n - done)) / n + 0.2 * (sc + (n - done)) / n <= beat)) { cut = true; break; }
         }
         team.forEach(unprep);
-        const res = cut ? { team: team.slice(), sc: (sc + (n - done)) / n - 1e-6, w: Math.round(w * n / Math.max(1, done)), n, cut: true } : { team: team.slice(), sc: sc / n, w, n };
+        const res = cut ? { team: team.slice(), sc: (sc + (n - done)) / n - 1e-6, w: Math.round(w * n / Math.max(1, done)), n, cut: true } : { team: team.slice(), sc: sc / n, w, n, t: w ? ms / w : 0 };
         cache.set(k, res);
         evals++;
         if (evals % 2 === 0) await new Promise(r => setTimeout(r, 0));
@@ -459,7 +462,7 @@
         const finals = [];
         for (const r of uniq) { if (window.__pcStop) { finals.push(r); continue; } say(`✔ 최종 확인 중 (${finals.length + 1}/${uniq.length})…`); finals.push(await evalTeam(r.team, NF)); }
         // 최종 순서: 목표 넘은 팀(투자 적은 순) → 그다음은 승률 높은 순 (진행도는 동점일 때만)
-        finals.sort((a, b) => { const A1 = okR(a), B1 = okR(b); if (A1 !== B1) return A1 ? -1 : 1; if (A1 && B1) return cmp(a, b); const d = b.w / b.n - a.w / a.n; return Math.abs(d) > 1e-9 ? d : b.sc - a.sc; });
+        finals.sort((a, b) => { const A1 = okR(a), B1 = okR(b); if (A1 !== B1) return A1 ? -1 : 1; if (A1 && B1) return cmp(a, b); if (fast) return val(b) - val(a); const d = b.w / b.n - a.w / a.n; return Math.abs(d) > 1e-9 ? d : b.sc - a.sc; });
         // (출전 순서는 게임이 알아서 정해서 결과에 영향 없음: 레이드는 6마리가 한꺼번에 나오고, 리그는 게임이 상대에 맞춰 내보냄)
         // 6) 최소 투자: 비싼 투자부터 하나씩 빼보고, 승률이 목표 이상이면 안 해도 되는 걸로
         const minInvOf = async res0 => {
@@ -548,7 +551,7 @@
       out.innerHTML = res.finals.map((r, i) => {
         const names = r.team.map((m, k) => { const o = JSON.parse(BASE.get(m.uid)); return `${nm(o.id)}${o.shiny ? '★' : ''}<span class="pcex" data-u="${m.uid}" title="이 포켓몬 빼고 다시 찾기" style="cursor:pointer;color:#c00;font-size:11px;padding:0 3px">✕</span>`; }).join(' · ');
         const pct = Math.round(r.w / r.n * 100);
-        return `<div style="border-top:1px solid #ddd;padding:6px 0"><b style="font-size:16px;color:${pct >= 80 ? '#16a34a' : pct >= 40 ? '#d97706' : '#dc2626'}">${pct}%</b> <span style="color:#666;font-size:12px">(${r.w}/${r.n})</span> <button data-i="${i}" class="pcuse">이 팀 넣기</button>${r.ordered ? ` <span style="font-size:11px;color:#4a6cf7">${r.moved ? '🔀 출전 순서 바꿈' : '🔀 순서 확인: 이 순서가 최선'}</span>` : ''}<br><span style="font-size:13px">${names}</span>${r.minInv ? miHtml(r.minInv) : ''}${lowLv(r.team)}</div>`;
+        return `<div style="border-top:1px solid #ddd;padding:6px 0"><b style="font-size:16px;color:${pct >= 80 ? '#16a34a' : pct >= 40 ? '#d97706' : '#dc2626'}">${pct}%</b> <span style="color:#666;font-size:12px">(${r.w}/${r.n}${r.t > 0 ? ` · 이길 때 약 ${(r.t / 1000).toFixed(0)}초` : ''})</span> <button data-i="${i}" class="pcuse">이 팀 넣기</button>${r.ordered ? ` <span style="font-size:11px;color:#4a6cf7">${r.moved ? '🔀 출전 순서 바꿈' : '🔀 순서 확인: 이 순서가 최선'}</span>` : ''}<br><span style="font-size:13px">${names}</span>${r.minInv ? miHtml(r.minInv) : ''}${lowLv(r.team)}</div>`;
       }).join('');
       window.__pcExcl = window.__pcExcl || new Set();
       const exLine = () => { const ids = [...window.__pcExcl]; return ids.length ? `<div style="font-size:12px;margin-top:4px">🚫 뺀 포켓몬: ${ids.map(u => { const o = JSON.parse(BASE.get(u) || '{}'); return `${nm(o.id)}${o.shiny ? '★' : ''}`; }).join(', ')} <button class="pcexclr" style="font-size:11px">다시 넣기</button></div>` : `<div style="font-size:11px;color:#888;margin-top:4px">이름 옆 ✕를 누르면 그 포켓몬을 빼고 다시 찾아 (다른 조합 보기)</div>`; };
